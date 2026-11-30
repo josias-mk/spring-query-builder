@@ -1,0 +1,98 @@
+# Déclarer ce que l'URL peut demander
+
+La déclaration se construit une fois, avec `JpaUrlQuery.of(Entité.class)…build()`. Elle est immuable et partagée par toutes les requêtes. Dans Spring MVC, elle vit sur le dépôt (`urlQuery()`), dans une méthode du contrôleur ou dans un bean, et la bibliothèque la trouve ([Spring MVC](/fr/spring-mvc)) ; ailleurs, on la garde dans un champ. À chaque requête, l'URL est vérifiée contre la déclaration (`urlQuery.read(params)`) et donne un `JpaParsedQuery` : la lecture de cette requête, avec `where()` et `sort()`. La déclaration ne lit pas la base.
+
+Une déclaration est trois listes : `filterable(…)`, `sortable(…)` et `includable(…)`, chacune avec autant d'entrées que tu veux. Une entrée se fabrique avec l'un de deux mots, importés de `JpaEntries` :
+
+- `property(nom)` ou `property(nom, chemin)` : un champ de l'entité. Le premier argument est ce que le client écrit dans l'URL. Le second est la propriété en texte, avec des points à travers les relations (`"customer.address.city"`) ; sans lui, le nom est lu comme la propriété en minuscules et majuscules (`order_date` lit `orderDate`).
+- `rule(nom, règle)` : ton propre code, pour ce qu'un champ ne dit pas. Le premier argument est encore le nom dans l'URL.
+
+Un chemin est vérifié contre l'entité quand la déclaration se construit : `"customer.adress.city"` est refusé avec « No property 'adress' found for type 'Customer'; Did you mean 'address' ».
+
+## Les filtres
+
+| Déclaration | URL |
+|---|---|
+| `property("status")` | `filter[status]=SHIPPED` |
+| `property("freight").only(GREATER_THAN)` | `filter[freight]=30`, `filter[freight][gt]=30` |
+| `property("country", "customer.address.country")` | `filter[country]=France` |
+| `property("customer", "customer.id").separator(";")` | `filter[customer]=ALFKI;BONAP` |
+| `property("freight_over", "freight").compare(GREATER_THAN)` | `filter[freight_over]=30` |
+| `rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName")))` | `filter[search]=ha` |
+| `rule("place", new PlaceRule())` | `filter[place]=France:Lyon` |
+| `rule("shipped", spec(SHIPPED))` | `filter[shipped]=1` |
+
+Le nom du filtre est le nom dans l'URL, le premier argument. Deux filtres de même nom sont refusés. Un filtre, un tri et une relation peuvent porter le même nom : `filter[customer]`, `sort=customer` et `include=customer` sont trois choses différentes.
+
+### Le client choisit la comparaison
+
+`filter[x]=v` est une égalité. Le client écrit les autres comparaisons entre crochets, parmi celles que le type du champ autorise :
+
+| Dans l'URL | Sens | Texte | Nombre, date, heure | Énumération, booléen, UUID |
+|---|---|---|---|---|
+| `filter[x]=v` ou `[eq]` | égal | oui | oui | oui |
+| `[ne]` | différent | oui | oui | oui |
+| `[in]` | l'un de (`a,b,c`) | oui | oui | oui |
+| `[gt]`, `[gte]`, `[lt]`, `[lte]` | plus grand que, au moins, plus petit que, au plus | non | oui | non |
+| `[between]` | entre deux valeurs (`10,50`) | non | oui | non |
+| `[null]` | `true` : vide ; `false` : non vide | oui | oui | oui |
+| `[contains]`, `[starts]`, `[ends]` | contient, commence par, finit par (sans la casse) | oui | non | non |
+
+Une comparaison que le type n'autorise pas, ou que `only(…)` ne liste pas, est un 400 sur `filter[x][comparaison]`. `only(…)` garde toujours l'égalité. Il doit nommer des comparaisons que le type autorise : `only(CONTAINS)` sur un nombre est refusé à la construction de la déclaration.
+
+Les options s'enchaînent sur l'entrée qu'elles suivent : `property("customer", "customer.id").only(CONTAINS).separator(";")`. Elles s'appliquent à un filtre seulement : un tri ou une relation ne les accepte pas.
+
+### Une comparaison par nom
+
+`compare(…)` fixe la comparaison d'un filtre : `property("freight_over", "freight").compare(GREATER_THAN)`, `property("company", "customer.companyName").compare(CONTAINS)`. L'URL est alors `filter[freight_over]=30` et `filter[company]=fruit`, sans crochets. La comparaison est l'une de `IS`, `IS_NOT`, `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH` ; `BETWEEN` et les autres qui demandent plusieurs valeurs sont refusées. `compare(…)` ne se combine pas avec `only(…)` ni `separator(…)`.
+
+### Recherche sur plusieurs champs
+
+`anyOf(…)` relie ses membres par `or`, `allOf(…)` par `and`. Les membres sont `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts` et `ends`, chacun avec le chemin d'un champ en texte. La valeur de l'URL va à chaque membre : `filter[search]=ha` cherche `ha` dans le nom de la société ou dans le nom de famille de l'employé.
+
+### Ta propre règle
+
+Une règle à toi est une `JpaFilterRule<T>` : la porte du module JPA. Chaque module de base a la sienne (un module jOOQ aurait une `JooqFilterRule`).
+
+- Elle reçoit le texte de l'URL et rend une `Specification` de Spring Data, écrite en JPA : rien n'est interdit, et c'est le moyen d'utiliser une `Specification` que tu as déjà. `spec(SHIPPED)` fait une règle d'une `Specification` constante ; `by(raw -> specification)` en fait une d'une lambda (la lambda a besoin de `by`, qui dit à Java que c'est une `JpaFilterRule`). Une règle est une classe quand elle mérite un nom : `new PlaceRule()` dans l'exemple.
+- `JpaRules.anyOf(…)` et `JpaRules.allOf(…)` relient des règles par `or` et `and` : `rule("done", anyOf(spec(SHIPPED), spec(CANCELLED)))`.
+- Pour une condition simple, `byCondition(…)` écrit la règle avec les mots de la bibliothèque (section suivante), avec la conversion de la déclaration : `rule("not_shipped", byCondition((raw, conversion) -> field(Order::getShippedDate).isEmpty()))`. Une erreur de conversion dedans est un 422 sur `filter.not_shipped`. Une lambda à deux arguments passe toujours par `byCondition(…)` : écrite seule dans `rule(…)`, Java ne la distingue pas de la règle d'une relation.
+- Une règle n'accepte que la forme égalité : `filter[place][gt]=…` est un 400.
+
+`FilterRule<T>`, l'interface derrière `anyOf(contains(…), contains(…))` et `byCondition(…)`, est ce que la bibliothèque fournit. Tu n'as pas besoin d'en écrire une.
+
+## Les valeurs
+
+- Plusieurs valeurs : `filter[status]=SHIPPED,NEW`, ou le paramètre répété (`filter[status]=SHIPPED&filter[status]=NEW`), ou `filter[status][]=SHIPPED&filter[status][]=NEW`.
+- Le séparateur est la virgule. `separator(";")` donne à un champ son propre séparateur : une valeur peut alors contenir une virgule.
+- Une valeur vide (`filter[status]=`) est ignorée. Une comparaison qui ne découpe pas (`gt`, une règle…) garde la dernière valeur d'un paramètre répété. `contains`, `starts` et `ends` acceptent plusieurs valeurs : une ligne correspond si l'une d'elles correspond (`filter[city][contains]=ar,on`).
+- Une valeur est convertie vers le type de la propriété : `String`, `Integer`, `Long`, `Short`, `Byte`, `Double`, `Float`, `BigDecimal`, `BigInteger`, `Boolean` (`true` ou `false`), `Character`, `UUID`, une énumération (par son nom), et les dates et heures ISO 8601 (`LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant`). Une valeur qui ne se convertit pas donne un 422. Un autre type demande une `Conversion` donnée à la déclaration par `.conversion(…)`.
+
+## Écrire une condition
+
+Dans `byCondition(…)`, `field(getter)` désigne un champ de l'entité ; on le compare avec les mots du tableau. Une condition ne dépend d'aucune base : le module de la base la traduit.
+
+| Mot | Exemple |
+|---|---|
+| `is`, `isNot`, `in` | `field(Order::getStatus).is(OrderStatus.SHIPPED)` |
+| `greaterThan`, `lessThan`, `atLeast`, `atMost`, `between` | `field(Order::getOrderDate).atLeast(day)` |
+| `contains`, `startsWith`, `endsWith` | `field(Customer::getCompanyName).startsWith("Ha")` |
+| `isEmpty`, `isNotEmpty` | `field(Order::getShippedDate).isEmpty()` |
+| `and`, `or` | `field(Order::getShippedDate).isEmpty().or(field(Order::getFreight).greaterThan(new BigDecimal("60")))` |
+
+Ces mots sont ceux des comparaisons de l'URL, et pas plus. Ce qu'ils ne disent pas s'écrit avec une `JpaFilterRule`.
+
+## Les tris
+
+- `sortable(property("order_date"), property("freight"))` : dans l'URL, `sort=-order_date,freight` (le signe moins donne l'ordre décroissant). `property("company", "customer.companyName")` donne un nom différent du chemin.
+- `defaultSort("-order_date")` s'applique quand `sort` est absent. `query.sort()` est un `Sort` de Spring.
+- Un tri peut traverser des relations vers une seule entité, pas une liste : la déclaration est refusée.
+- Un tri à toi est une `JpaSortRule<T>` : `sortable(rule("name_length", (root, cb, ascending) -> …))` reçoit la racine de la requête, le `CriteriaBuilder` de JPA et le sens, et rend un ordre JPA. Quand un tel tri est demandé, l'ordre est appliqué par `where()` et `query.sort()` est vide. Les tris à toi passent avant les tris ordinaires, quel que soit leur ordre dans l'URL.
+
+## Les relations
+
+- `includable(property("customer"))` : dans l'URL, `include=customer`. La relation est chargée avec les lignes par `query.where()`, et pas par la requête de comptage.
+- `includable(property("details"))` : une relation vers une liste est chargée de la même façon, dans la même requête, et la page garde le nombre de lignes demandé. Plusieurs listes sont chargées ensemble quand ce sont des `Set` : Hibernate ne charge pas deux `List` dans une même requête.
+- Un chemin de plusieurs niveaux est aussi une relation : `includable(property("details_product", "details.product"))`. Les chemins qui commencent pareil partagent leurs jointures.
+- Un filtre sur une relation et le chargement de cette même relation ne se restreignent pas : `filter[product]=Chai&include=details` garde les commandes qui ont une ligne pour Chai, et charge toutes leurs lignes.
+- Une relation à toi est une `JpaIncludeRule<T>` : `includable(rule("shipped_orders", SHIPPED_ORDERS))`, où `SHIPPED_ORDERS` est une variable de type `JpaIncludeRule<Customer>` dont la lambda `(root, cb) -> …` reçoit la racine et le `CriteriaBuilder`, et ajoute le chargement (la lambda a besoin d'une variable : écrite seule dans `rule(…)`, Java ne la distingue pas d'une règle de filtre). La requête devient `distinct`. Une condition sur la jointure de chargement (`join.on(…)`) restreint la collection chargée dans l'entité : ne modifie pas et n'enregistre pas cette entité. Pour garder la collection complète intacte, mappe la liste restreinte comme une relation à part, par exemple avec `@SQLRestriction("status = 'SHIPPED'")`, et déclare-la comme n'importe quelle relation.

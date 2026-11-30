@@ -1,0 +1,12 @@
+{
+  "name": "spring-query-builder-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev docs --port 4176",
+    "build": "vitepress build docs"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

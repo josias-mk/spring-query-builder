@@ -1,0 +1,84 @@
+package io.github.mkjosias.querybuilder.jpa;
+
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.conversion.Conversion;
+import io.github.mkjosias.querybuilder.entry.FilterEntry;
+import io.github.mkjosias.querybuilder.entry.IncludeEntry;
+import io.github.mkjosias.querybuilder.entry.SortEntry;
+import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
+import io.github.mkjosias.querybuilder.request.Parameters;
+import java.util.Collection;
+import java.util.Map;
+
+public final class JpaUrlQuery<T> {
+
+    private final UrlQuery<T> query;
+    private final CriteriaTranslator<T> translator;
+
+    private JpaUrlQuery(UrlQuery<T> query, CriteriaTranslator<T> translator) {
+        this.query = query;
+        this.translator = translator;
+    }
+
+    public static <T> Builder<T> of(Class<T> type) {
+        return new Builder<>(type);
+    }
+
+    public JpaParsedQuery<T> read(Map<String, ? extends Collection<String>> parameters) {
+        return read(Parameters.of(parameters));
+    }
+
+    public JpaParsedQuery<T> read(Parameters parameters) {
+        return new JpaParsedQuery<>(query.read(parameters), translator);
+    }
+
+    public static final class Builder<T> {
+
+        private final UrlQuery.Builder<T> core;
+        private CriteriaTranslator<T> translator = CriteriaTranslator.standard();
+
+        private Builder(Class<T> type) {
+            this.core = UrlQuery.of(type);
+        }
+
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final Builder<T> filterable(FilterEntry<? super T>... entries) {
+            core.filterable(entries);
+            return this;
+        }
+
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final Builder<T> sortable(SortEntry<? super T>... entries) {
+            core.sortable(entries);
+            return this;
+        }
+
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final Builder<T> includable(IncludeEntry<? super T>... entries) {
+            core.includable(entries);
+            return this;
+        }
+
+        public Builder<T> defaultSort(String... urlNames) {
+            core.defaultSort(urlNames);
+            return this;
+        }
+
+        public Builder<T> conversion(Conversion conversion) {
+            core.conversion(conversion);
+            return this;
+        }
+
+        public Builder<T> translator(CriteriaTranslator<T> translator) {
+            this.translator = translator;
+            return this;
+        }
+
+        public JpaUrlQuery<T> build() {
+            return new JpaUrlQuery<>(core.build(), translator);
+        }
+    }
+}

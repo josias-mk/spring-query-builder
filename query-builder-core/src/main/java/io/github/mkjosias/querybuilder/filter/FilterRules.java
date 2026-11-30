@@ -1,0 +1,122 @@
+package io.github.mkjosias.querybuilder.filter;
+
+import io.github.mkjosias.querybuilder.condition.Comparison;
+import io.github.mkjosias.querybuilder.condition.Condition;
+import io.github.mkjosias.querybuilder.condition.Operator;
+import io.github.mkjosias.querybuilder.conversion.Conversion;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BinaryOperator;
+import org.springframework.data.core.PropertyPath;
+
+public final class FilterRules {
+
+    private static final Set<Operator> SINGLE = Set.of(
+            Operator.IS, Operator.IS_NOT, Operator.GREATER_THAN, Operator.AT_LEAST, Operator.LESS_THAN,
+            Operator.AT_MOST, Operator.CONTAINS, Operator.STARTS_WITH, Operator.ENDS_WITH);
+
+    private FilterRules() {}
+
+    @SafeVarargs
+    @SuppressWarnings("varargs")
+    public static <T> FilterRule<T> anyOf(FilterRule<T>... members) {
+        return new Group<>(List.of(members), Condition::or);
+    }
+
+    @SafeVarargs
+    @SuppressWarnings("varargs")
+    public static <T> FilterRule<T> allOf(FilterRule<T>... members) {
+        return new Group<>(List.of(members), Condition::and);
+    }
+
+    public static <T> FilterRule<T> compare(Operator operator, String path) {
+        if (!SINGLE.contains(operator)) {
+            throw new IllegalArgumentException("no single comparison for " + operator.name());
+        }
+        return new OperatorRule<>(operator, path);
+    }
+
+    public static <T> FilterRule<T> eq(String path) {
+        return compare(Operator.IS, path);
+    }
+
+    public static <T> FilterRule<T> ne(String path) {
+        return compare(Operator.IS_NOT, path);
+    }
+
+    public static <T> FilterRule<T> gt(String path) {
+        return compare(Operator.GREATER_THAN, path);
+    }
+
+    public static <T> FilterRule<T> gte(String path) {
+        return compare(Operator.AT_LEAST, path);
+    }
+
+    public static <T> FilterRule<T> lt(String path) {
+        return compare(Operator.LESS_THAN, path);
+    }
+
+    public static <T> FilterRule<T> lte(String path) {
+        return compare(Operator.AT_MOST, path);
+    }
+
+    public static <T> FilterRule<T> contains(String path) {
+        return compare(Operator.CONTAINS, path);
+    }
+
+    public static <T> FilterRule<T> starts(String path) {
+        return compare(Operator.STARTS_WITH, path);
+    }
+
+    public static <T> FilterRule<T> ends(String path) {
+        return compare(Operator.ENDS_WITH, path);
+    }
+
+    private record Group<T>(List<FilterRule<T>> members, BinaryOperator<Condition<T>> combiner) implements FilterRule<T> {
+
+        Group {
+            if (members.isEmpty()) {
+                throw new IllegalArgumentException("a group needs at least one member");
+            }
+        }
+
+        @Override
+        public Condition<T> read(String raw, Conversion conversion) {
+            return members.stream().map(member -> member.read(raw, conversion)).reduce(combiner).orElseThrow();
+        }
+
+        @Override
+        public void bind(Class<T> type) {
+            members.forEach(member -> member.bind(type));
+        }
+    }
+
+    private static final class OperatorRule<T> implements FilterRule<T> {
+
+        private final Operator operator;
+        private final String text;
+        private PropertyPath resolved;
+
+        OperatorRule(Operator operator, String text) {
+            this.operator = operator;
+            this.text = text;
+        }
+
+        @Override
+        public void bind(Class<T> type) {
+            resolved = PropertyPaths.resolve(type, text);
+        }
+
+        @Override
+        public Condition<T> read(String raw, Conversion conversion) {
+            if (resolved == null) {
+                throw new IllegalStateException("the rule is not bound to an entity: " + text);
+            }
+            boolean textual = operator.equals(Operator.CONTAINS)
+                    || operator.equals(Operator.STARTS_WITH)
+                    || operator.equals(Operator.ENDS_WITH);
+            Object value = textual ? raw : conversion.convert(raw, resolved.getLeafType());
+            return new Comparison<>(resolved.toDotPath(), operator, List.of(value));
+        }
+    }
+}
