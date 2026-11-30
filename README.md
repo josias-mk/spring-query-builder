@@ -2,7 +2,7 @@
 
 Reads what the client asks for in the URL (`?filter[status]=SHIPPED&include=customer&sort=-order_date`), rejects what is not declared, checks the values, and returns a standard Spring Data `Specification` and `Sort`. It runs no query: Spring Data does.
 
-Documentation: [English](docs/en/index.md) · [Français](docs/fr/index.md)
+Documentation: [English](https://mk-josias.github.io/spring-query-builder/en/) · [Français](https://mk-josias.github.io/spring-query-builder/fr/)
 
 ## Modules
 
