@@ -4,6 +4,7 @@ import io.github.mkjosias.querybuilder.UrlQuery;
 import io.github.mkjosias.querybuilder.conversion.Conversion;
 import io.github.mkjosias.querybuilder.entry.FilterEntry;
 import io.github.mkjosias.querybuilder.entry.IncludeEntry;
+import io.github.mkjosias.querybuilder.entry.SelectEntry;
 import io.github.mkjosias.querybuilder.entry.SortEntry;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.request.Parameters;
@@ -62,6 +63,18 @@ public final class JpaUrlQuery<T> {
             return this;
         }
 
+        @SafeVarargs
+        @SuppressWarnings("varargs")
+        public final Builder<T> selectable(SelectEntry<? super T>... entries) {
+            core.selectable(entries);
+            return this;
+        }
+
+        public final Builder<T> selectable(String relation, SelectEntry<?>... entries) {
+            core.selectable(relation, entries);
+            return this;
+        }
+
         public Builder<T> defaultSort(String... urlNames) {
             core.defaultSort(urlNames);
             return this;
@@ -69,6 +82,21 @@ public final class JpaUrlQuery<T> {
 
         public Builder<T> conversion(Conversion conversion) {
             core.conversion(conversion);
+            return this;
+        }
+
+        public Builder<T> ignoreUnknownFilters() {
+            core.ignoreUnknownFilters();
+            return this;
+        }
+
+        public Builder<T> ignoreUnknownSorts() {
+            core.ignoreUnknownSorts();
+            return this;
+        }
+
+        public Builder<T> ignoreUnknownIncludes() {
+            core.ignoreUnknownIncludes();
             return this;
         }
 

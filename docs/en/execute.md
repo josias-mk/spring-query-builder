@@ -27,6 +27,82 @@ If two rows have the same value for the sort key, their order between two pages 
 
 A condition of the application (a `Specification`) is joined to `where()` with `and`. A custom method receives it the same way.
 
+## Read only some columns
+
+When the declaration has `selectable(…)` ([Declare](/en/declare#choose-the-columns)), the client asks for columns with `fields=id,freight`. Spring Data's `findAll` reads whole entities, so the application writes a small query that returns a `Tuple` and uses three things from the library: `query.selections(root)` (the columns), `query.where()` and `query.orders(root, cb)` (every sort of the URL, those of your own too).
+
+```java
+package com.example.northwind.order;
+
+import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.TupleElement;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+class OrderColumnsController {
+
+    private final EntityManager entityManager;
+
+    OrderColumnsController(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    @GetMapping("/orders/columns")
+    List<Map<String, Object>> columns(JpaParsedQuery<Order> query, Pageable pageable) {
+        if (query.fields().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fields is required");
+        }
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<Order> root = cq.from(Order.class);
+        cq.select(cb.tuple(query.selections(root)))
+                .where(query.where().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
+        return entityManager.createQuery(cq)
+                .setFirstResult((int) pageable.getOffset())
+                .setMaxResults(pageable.getPageSize())
+                .getResultList()
+                .stream()
+                .map(OrderColumnsController::row)
+                .toList();
+    }
+
+    private static Map<String, Object> row(Tuple tuple) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        for (TupleElement<?> element : tuple.getElements()) {
+            row.put(element.getAlias(), tuple.get(element.getAlias()));
+        }
+        return row;
+    }
+}
+```
+
+`GET /orders/columns?fields=id,freight,status&sort=-order_date&paginate=1` answers `[{"id": 12, "freight": 70.0, "status": "NEW"}]`: the keys are the names of the URL, in the order of the URL. The filters, the sorts and the page apply to columns that are not selected.
+
+- Only the selected columns are read: the SQL is `select o1_0.id, o1_0.freight … from orders o1_0`, without the other columns of the entity.
+- `include` loads nothing here: the query returns columns, not entities. It says which relations may add columns: `GET /orders/columns?include=customer&fields=id,freight&fields[customer]=id,company_name&sort=-order_date&paginate=2` answers
+
+```json
+[{"id": 12, "freight": 70.0, "customer.id": "BONAP", "customer.company_name": "Bon app'"},
+ {"id": 11, "freight": 5.0, "customer.id": "ALFKI", "customer.company_name": "Alfreds Futterkiste"}]
+```
+
+- The relation is joined once, in the same query, and a sort on the same relation reuses that join. The columns of a relation are named `relation.field`; the application can nest them in its own answer.
+- A column without a value is `null` in the `Tuple`. The example application leaves it out of its answers because of `spring.jackson.default-property-inclusion=non_null`.
+- The total of a page is a count query of your own, with `query.where()` as for any other query.
+
 ## Sums and groupings: a method of your own
 
 Spring Data cannot group rows. When you need a sum per customer, a count per country or any `group by`, you write the method yourself and give it `query.where()`. The filters of the URL then apply to your grouping.

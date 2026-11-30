@@ -4,12 +4,14 @@ Everything is checked when the URL is read (the argument of the controller, or `
 
 | Case | Answer | Parameter at fault |
 |---|---|---|
-| filter, sort or relation not declared | 400 | the parameter (`UnknownParameterException`) |
+| filter, sort, relation or field (`fields`, `fields[relation]`) not declared | 400 | the parameter (`UnknownParameterException`) |
 | a comparison the type or `only(…)` does not allow (`filter[x][contains]` on a date) | 400 | `filter[x][comparison]` |
 | a value that does not convert to the declared type (number, date) | 422 | `filter.{name}` (`InvalidFilterValueException`) |
 | `[between]` without exactly two values, `[null]` other than `true` or `false` | 422 | `filter.{name}` |
 | `InvalidFilterValueException` or a conversion error thrown inside a rule | 422 | `filter.{name}` |
 
+- A filter, a sort or a relation that is not declared is a 400 unless the declaration says otherwise: [`ignoreUnknownFilters()`, `ignoreUnknownSorts()` and `ignoreUnknownIncludes()`](/en/declare#ignore-what-is-not-declared) skip it and the rest of the URL applies.
+- The message of an undeclared parameter lists what the declaration allows, sorted: `undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, order_date, place, search, shipped, shipped_date, status`. They are the names of the URL, not the paths of the entity. If your handler puts the message in the answer, as the example does in `detail`, the client sees these names.
 - A date is read as `YYYY-MM-DD`, an instant as ISO 8601.
 - A business rule on a value (a period of at most 31 days) is written in a rule, by throwing `InvalidFilterValueException`.
 - Parameters that are not `filter[…]`, `include` or `sort` are none of the library's business: they belong to the route's request.

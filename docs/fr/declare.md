@@ -96,3 +96,83 @@ Ces mots sont ceux des comparaisons de l'URL, et pas plus. Ce qu'ils ne disent p
 - Un chemin de plusieurs niveaux est aussi une relation : `includable(property("details_product", "details.product"))`. Les chemins qui commencent pareil partagent leurs jointures.
 - Un filtre sur une relation et le chargement de cette même relation ne se restreignent pas : `filter[product]=Chai&include=details` garde les commandes qui ont une ligne pour Chai, et charge toutes leurs lignes.
 - Une relation à toi est une `JpaIncludeRule<T>` : `includable(rule("shipped_orders", SHIPPED_ORDERS))`, où `SHIPPED_ORDERS` est une variable de type `JpaIncludeRule<Customer>` dont la lambda `(root, cb) -> …` reçoit la racine et le `CriteriaBuilder`, et ajoute le chargement (la lambda a besoin d'une variable : écrite seule dans `rule(…)`, Java ne la distingue pas d'une règle de filtre). La requête devient `distinct`. Une condition sur la jointure de chargement (`join.on(…)`) restreint la collection chargée dans l'entité : ne modifie pas et n'enregistre pas cette entité. Pour garder la collection complète intacte, mappe la liste restreinte comme une relation à part, par exemple avec `@SQLRestriction("status = 'SHIPPED'")`, et déclare-la comme n'importe quelle relation.
+
+## Choisir les colonnes
+
+`selectable(…)` liste les champs que le client peut demander avec `fields`. Ses entrées se fabriquent comme les autres : `property(nom)` ou `property(nom, chemin)`.
+
+```java
+JpaUrlQuery.of(Order.class)
+        .selectable(
+                property("id"),
+                property("order_date"),
+                property("freight"),
+                property("status"))
+```
+
+| Dans l'URL | Sens |
+|---|---|
+| `fields=id,freight` | seulement ces deux colonnes, dans cet ordre |
+| `fields=customer` | 400 : `undeclared parameter: fields=customer; allowed: freight, id, order_date, status` |
+| pas de `fields` | `query.fields()` est vide : l'application lit l'entité entière comme d'habitude |
+
+- Un champ est un attribut simple de l'entité elle-même : texte, nombre, booléen, date ou heure, énumération, `UUID`, octets. Une relation, une liste, un objet, ou un chemin qui traverse une relation (`customer.companyName`) est refusé à la construction de la déclaration. Une relation se charge avec `include`.
+- Un nom de champ déclaré deux fois, ou une propriété qui n'existe pas, est refusé à la construction de la déclaration.
+- Une déclaration sans `selectable(…)` laisse le paramètre `fields` tranquille.
+- `ignoreUnknownFilters()`, `ignoreUnknownSorts()` et `ignoreUnknownIncludes()` ne s'appliquent pas aux champs : un champ inconnu est toujours un 400.
+- La bibliothèque ne lit aucune colonne elle-même. `query.fields()` donne les champs validés et `query.selections(root)` les sélections JPA ; [Exécuter](/fr/execute#lire-seulement-certaines-colonnes) montre la requête.
+
+### Les colonnes d'une relation
+
+Une relation demandée par `include` peut avoir sa propre liste de colonnes. Le premier argument de `selectable` est le nom de la relation, tel qu'il est déclaré dans `includable(…)` ; les entrées sont des champs de l'entité liée.
+
+```java
+JpaUrlQuery.of(Order.class)
+        .includable(property("customer"))
+        .selectable(
+                property("id"),
+                property("freight"))
+        .selectable("customer",
+                property("id"),
+                property("company_name", "companyName"))
+```
+
+| Dans l'URL | Sens |
+|---|---|
+| `include=customer&fields=id,freight&fields[customer]=id,company_name` | `id` et `freight` de la commande, `id` et `company_name` de son client, en une requête |
+| `include=customer&fields[customer]=id` | pas de `fields` : la commande lit tous les champs déclarés dans `selectable(…)`, plus l'`id` du client |
+| `fields[customer]=id` | pas d'`include=customer` : vérifié, puis écarté |
+| `include=customer&fields[customer]=garbage` | 400 : `undeclared parameter: fields[customer]=garbage; allowed: company_name, id` |
+| `fields[details]=quantity` | 400 : `undeclared parameter: fields[details]; allowed: customer` |
+
+- La relation a un seul nom dans l'URL, celui d'`include` : `include=customer` et `fields[customer]`.
+- Seule une relation vers une seule entité peut avoir des colonnes, sur un niveau ou plusieurs (`property("manager", "employee.manager")`). Une relation vers une liste, une relation à toi, ou un nom absent d'`includable(…)` est refusé à la construction de la déclaration : une liste répéterait les lignes de la commande.
+- Les champs d'une relation suivent les mêmes règles que les autres : attributs simples de l'entité liée, sans chemin, sans doublon. L'ordre de `selectable` et d'`includable` n'a pas d'importance.
+- `include=customer` seul n'ajoute aucune colonne : les colonnes d'une relation ne sont lues que si `fields[customer]` les demande.
+- Dans le résultat, les colonnes d'une relation s'appellent `relation.champ`, par exemple `customer.company_name`.
+
+## Ignorer ce qui n'est pas déclaré
+
+Par défaut, un filtre, un tri ou une relation que la déclaration ne liste pas est un 400. Une déclaration peut les écarter à la place, un type à la fois :
+
+```java
+JpaUrlQuery.of(Order.class)
+        .filterable(property("status"))
+        .sortable(property("order_date"))
+        .includable(property("customer"))
+        .defaultSort("-order_date")
+        .ignoreUnknownFilters()
+        .ignoreUnknownSorts()
+        .ignoreUnknownIncludes()
+        .build();
+```
+
+| Dans l'URL | Par défaut | Avec l'option |
+|---|---|---|
+| `filter[old_field]=1` | 400 | écarté : aucune condition n'est ajoutée |
+| `sort=garbage` | 400 | écarté : `defaultSort` s'applique |
+| `include=garbage` | 400 | écartée : rien n'est chargé pour elle |
+
+- Chaque option n'écarte que son type : avec `ignoreUnknownFilters()` seul, `sort=garbage` reste un 400.
+- Un filtre déclaré reste vérifié : `filter[order_date]=pas-une-date` est un 422, et une comparaison qu'il n'autorise pas est un 400.
+- Dans `sort=freight,garbage`, le tri connu s'applique et l'inconnu est écarté. `defaultSort` ne s'applique que s'il ne reste aucun tri valide.

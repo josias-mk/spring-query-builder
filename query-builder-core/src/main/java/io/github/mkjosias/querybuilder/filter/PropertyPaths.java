@@ -1,6 +1,10 @@
 package io.github.mkjosias.querybuilder.filter;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+import java.util.UUID;
 import org.springframework.data.core.PropertyPath;
+import org.springframework.util.ClassUtils;
 
 public final class PropertyPaths {
 
@@ -12,5 +16,23 @@ public final class PropertyPaths {
 
     public static boolean crossesAList(PropertyPath path) {
         return path.stream().anyMatch(PropertyPath::isCollection);
+    }
+
+    public static boolean isBasic(PropertyPath path) {
+        if (byte[].class.equals(path.getTypeInformation().getType())) {
+            return true;
+        }
+        if (path.isCollection()) {
+            return false;
+        }
+        Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(path.getLeafType());
+        return CharSequence.class.isAssignableFrom(type)
+                || Number.class.isAssignableFrom(type)
+                || Boolean.class.equals(type)
+                || Character.class.equals(type)
+                || Temporal.class.isAssignableFrom(type)
+                || Date.class.isAssignableFrom(type)
+                || UUID.class.equals(type)
+                || type.isEnum();
     }
 }

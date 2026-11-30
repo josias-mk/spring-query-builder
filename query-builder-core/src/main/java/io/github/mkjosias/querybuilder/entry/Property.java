@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record Property(String name, String path)
-        implements FilterEntry<Object>, SortEntry<Object>, IncludeEntry<Object> {
+        implements FilterEntry<Object>, SortEntry<Object>, IncludeEntry<Object>, SelectEntry<Object> {
 
     public Property {
         Objects.requireNonNull(name, "name");

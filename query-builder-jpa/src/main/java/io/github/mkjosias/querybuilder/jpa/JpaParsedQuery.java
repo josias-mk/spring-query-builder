@@ -3,10 +3,17 @@ package io.github.mkjosias.querybuilder.jpa;
 import io.github.mkjosias.querybuilder.ParsedQuery;
 import io.github.mkjosias.querybuilder.include.Include;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
+import io.github.mkjosias.querybuilder.select.Selected;
+import io.github.mkjosias.querybuilder.select.SelectedRelation;
 import io.github.mkjosias.querybuilder.sort.CustomSort;
+import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Fetch;
 import jakarta.persistence.criteria.FetchParent;
+import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Selection;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -41,18 +48,22 @@ public final class JpaParsedQuery<T> {
                     }
                 }
                 if (!parsed.customSorts().isEmpty()) {
-                    List<jakarta.persistence.criteria.Order> orders = new ArrayList<>();
-                    for (CustomSort custom : parsed.customSorts()) {
-                        orders.add(((JpaSortRule<T>) custom.rule())
-                                .order(root, cb, custom.direction() == Sort.Direction.ASC));
-                    }
-                    orders.addAll(QueryUtils.toOrders(parsed.sort(), root, cb));
-                    query.orderBy(orders);
+                    query.orderBy(orders(root, cb));
                 }
             }
             return null;
         };
         return filters.and(fetches);
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<jakarta.persistence.criteria.Order> orders(Root<T> root, CriteriaBuilder cb) {
+        List<jakarta.persistence.criteria.Order> orders = new ArrayList<>();
+        for (CustomSort custom : parsed.customSorts()) {
+            orders.add(((JpaSortRule<T>) custom.rule()).order(root, cb, custom.direction() == Sort.Direction.ASC));
+        }
+        orders.addAll(QueryUtils.toOrders(parsed.sort(), root, cb));
+        return orders;
     }
 
     public Sort sort() {
@@ -61,6 +72,40 @@ public final class JpaParsedQuery<T> {
 
     public List<Include<T>> includes() {
         return parsed.includes();
+    }
+
+    public List<Selected> fields() {
+        return parsed.fields();
+    }
+
+    public List<SelectedRelation> relationFields() {
+        return parsed.relationFields();
+    }
+
+    public List<Selection<?>> selections(Root<T> root) {
+        List<Selection<?>> selections = new ArrayList<>();
+        for (Selected field : parsed.fields()) {
+            selections.add(root.get(field.path()).alias(field.name()));
+        }
+        for (SelectedRelation relation : parsed.relationFields()) {
+            From<?, ?> from = root;
+            for (String segment : relation.path().split("\\.")) {
+                from = join(from, segment);
+            }
+            for (Selected field : relation.fields()) {
+                selections.add(from.get(field.path()).alias(relation.relation() + "." + field.name()));
+            }
+        }
+        return selections;
+    }
+
+    private static From<?, ?> join(From<?, ?> parent, String attribute) {
+        for (Join<?, ?> existing : parent.getJoins()) {
+            if (existing.getAttribute().getName().equals(attribute)) {
+                return existing;
+            }
+        }
+        return parent.join(attribute, JoinType.LEFT);
     }
 
     private static void fetch(FetchParent<?, ?> root, String path) {

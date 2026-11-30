@@ -13,10 +13,13 @@ import java.util.regex.Pattern;
 public final class Parameters {
 
     private static final Pattern FILTER = Pattern.compile("^filter\\[([^\\]]+)](?:\\[([^\\]]*)])?$");
+    private static final Pattern RELATION_FIELDS = Pattern.compile("^fields\\[([^\\]]+)]$");
 
     private final Map<FilterKey, List<String>> filters = new LinkedHashMap<>();
     private final List<String> sorts = new ArrayList<>();
     private final List<String> includes = new ArrayList<>();
+    private final List<String> fields = new ArrayList<>();
+    private final Map<String, List<String>> relationFields = new LinkedHashMap<>();
 
     private Parameters() {}
 
@@ -27,6 +30,7 @@ public final class Parameters {
                 return;
             }
             Matcher filter = FILTER.matcher(key);
+            Matcher relation = RELATION_FIELDS.matcher(key);
             if (filter.matches()) {
                 List<String> given = values.stream().filter(value -> value != null && !value.isEmpty()).toList();
                 if (!given.isEmpty()) {
@@ -39,6 +43,12 @@ public final class Parameters {
                 parameters.sorts.addAll(split(values.iterator().next()));
             } else if (key.equals("include")) {
                 parameters.includes.addAll(split(values.iterator().next()));
+            } else if (key.equals("fields")) {
+                parameters.fields.addAll(split(values.iterator().next()));
+            } else if (relation.matches()) {
+                parameters.relationFields
+                        .computeIfAbsent(relation.group(1), name -> new ArrayList<>())
+                        .addAll(split(values.iterator().next()));
             }
         });
         return parameters;
@@ -56,7 +66,18 @@ public final class Parameters {
         return Collections.unmodifiableList(includes);
     }
 
+    public List<String> fields() {
+        return Collections.unmodifiableList(fields);
+    }
+
+    public Map<String, List<String>> relationFields() {
+        return Collections.unmodifiableMap(relationFields);
+    }
+
     private static List<String> split(String csv) {
+        if (csv == null) {
+            return List.of();
+        }
         return Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 }

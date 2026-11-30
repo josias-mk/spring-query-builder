@@ -96,3 +96,83 @@ These words are those of the URL comparisons, and no more. What they do not say 
 - A path of several levels is a relation too: `includable(property("details_product", "details.product"))`. Paths that start alike share their joins.
 - A filter on a relation and the loading of the same relation do not restrict each other: `filter[product]=Chai&include=details` keeps the orders that have a line for Chai, and loads all their lines.
 - A relation of your own is a `JpaIncludeRule<T>`: `includable(rule("shipped_orders", SHIPPED_ORDERS))`, where `SHIPPED_ORDERS` is a variable of type `JpaIncludeRule<Customer>` whose lambda `(root, cb) -> …` receives the root and the `CriteriaBuilder`, and adds the fetch (the lambda needs a variable: written alone in `rule(…)`, Java cannot tell it from a filter rule). The query becomes `distinct`. A condition on the fetch join (`join.on(…)`) restricts the collection loaded in the entity: do not modify and save that entity. To keep the full collection untouched, map the restricted list as a relation of its own, for example with `@SQLRestriction("status = 'SHIPPED'")`, and declare it like any relation.
+
+## Choose the columns
+
+`selectable(…)` lists the fields the client may ask for with `fields`. Its entries are built like the others: `property(name)` or `property(name, path)`.
+
+```java
+JpaUrlQuery.of(Order.class)
+        .selectable(
+                property("id"),
+                property("order_date"),
+                property("freight"),
+                property("status"))
+```
+
+| In the URL | Meaning |
+|---|---|
+| `fields=id,freight` | only these two columns, in this order |
+| `fields=customer` | 400: `undeclared parameter: fields=customer; allowed: freight, id, order_date, status` |
+| no `fields` | `query.fields()` is empty: the application reads the whole entity as usual |
+
+- A field is a basic attribute of the entity itself: text, number, boolean, date or time, enum, `UUID`, bytes. A relation, a list, an object, or a path through a relation (`customer.companyName`) is refused when the declaration is built. A relation is loaded with `include`.
+- A field name declared twice, or a property that does not exist, is refused when the declaration is built.
+- A declaration without `selectable(…)` leaves the `fields` parameter alone.
+- `ignoreUnknownFilters()`, `ignoreUnknownSorts()` and `ignoreUnknownIncludes()` do not apply to fields: an unknown field is always a 400.
+- The library reads no column itself. `query.fields()` gives the validated fields and `query.selections(root)` the JPA selections; [Execute](/en/execute#read-only-some-columns) shows the query.
+
+### The columns of a relation
+
+A relation asked by `include` can have its own list of columns. The first argument of `selectable` is the name of the relation, as declared in `includable(…)`; the entries are fields of the related entity.
+
+```java
+JpaUrlQuery.of(Order.class)
+        .includable(property("customer"))
+        .selectable(
+                property("id"),
+                property("freight"))
+        .selectable("customer",
+                property("id"),
+                property("company_name", "companyName"))
+```
+
+| In the URL | Meaning |
+|---|---|
+| `include=customer&fields=id,freight&fields[customer]=id,company_name` | `id` and `freight` of the order, `id` and `company_name` of its customer, in one query |
+| `include=customer&fields[customer]=id` | no `fields`: the order reads every field declared in `selectable(…)`, plus the customer's `id` |
+| `fields[customer]=id` | no `include=customer`: checked, then left out |
+| `include=customer&fields[customer]=garbage` | 400: `undeclared parameter: fields[customer]=garbage; allowed: company_name, id` |
+| `fields[details]=quantity` | 400: `undeclared parameter: fields[details]; allowed: customer` |
+
+- The relation has one name in the URL, the one of `include`: `include=customer` and `fields[customer]`.
+- Only a relation to a single entity can have columns, through one level or several (`property("manager", "employee.manager")`). A relation to a list, a relation of your own, or a name that is not in `includable(…)` is refused when the declaration is built: a list would repeat the rows of the order.
+- The fields of a relation follow the same rules as the others: basic attributes of the related entity, no path, no duplicate. The order of `selectable` and `includable` does not matter.
+- `include=customer` alone adds no column: the columns of a relation are read only when `fields[customer]` asks for them.
+- In the result, the columns of a relation are named `relation.field`, for example `customer.company_name`.
+
+## Ignore what is not declared
+
+By default, a filter, a sort or a relation that the declaration does not list is a 400. A declaration can skip them instead, one kind at a time:
+
+```java
+JpaUrlQuery.of(Order.class)
+        .filterable(property("status"))
+        .sortable(property("order_date"))
+        .includable(property("customer"))
+        .defaultSort("-order_date")
+        .ignoreUnknownFilters()
+        .ignoreUnknownSorts()
+        .ignoreUnknownIncludes()
+        .build();
+```
+
+| In the URL | By default | With the option |
+|---|---|---|
+| `filter[old_field]=1` | 400 | skipped: no condition is added |
+| `sort=garbage` | 400 | skipped: `defaultSort` applies |
+| `include=garbage` | 400 | skipped: nothing is loaded for it |
+
+- Each option skips only its own kind: with `ignoreUnknownFilters()` alone, `sort=garbage` is still a 400.
+- A filter that is declared is still checked: `filter[order_date]=not-a-date` is a 422, and a comparison it does not allow is a 400.
+- In `sort=freight,garbage`, the known sort applies and the unknown one is skipped. `defaultSort` applies only when no valid sort remains.

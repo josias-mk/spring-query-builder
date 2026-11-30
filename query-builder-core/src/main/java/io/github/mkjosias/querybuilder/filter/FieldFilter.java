@@ -142,9 +142,16 @@ public final class FieldFilter<T> implements Filter<T> {
         }
         Operator operator = CODES.get(code);
         if (operator == null || !allowed.contains(operator)) {
-            throw new UnknownParameterException("filter[" + name + "][" + code + "]");
+            throw new UnknownParameterException("filter[" + name + "][" + code + "]", allowedCodes());
         }
         return operator;
+    }
+
+    private List<String> allowedCodes() {
+        return CODES.entrySet().stream()
+                .filter(entry -> allowed.contains(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     private List<String> split(List<String> values) {

@@ -32,10 +32,19 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         property("freight"),
                         property("order_date"),
                         property("company", "customer.companyName"))
+                .selectable(
+                        property("id"),
+                        property("order_date"),
+                        property("shipped_date"),
+                        property("freight"),
+                        property("status"))
                 .includable(
                         property("customer"),
                         property("details"),
                         property("details_product", "details.product"))
+                .selectable("customer",
+                        property("id"),
+                        property("company_name", "companyName"))
                 .defaultSort("-order_date")
                 .build();
     }

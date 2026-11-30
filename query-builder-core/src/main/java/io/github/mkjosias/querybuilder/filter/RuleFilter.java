@@ -24,7 +24,7 @@ public final class RuleFilter<T> implements Filter<T> {
     @Override
     public Condition<T> read(String operator, List<String> values, Conversion conversion) {
         if (!operator.isEmpty()) {
-            throw new UnknownParameterException("filter[" + name + "][" + operator + "]");
+            throw new UnknownParameterException("filter[" + name + "][" + operator + "]", List.of());
         }
         try {
             return rule.read(values.get(values.size() - 1), conversion);

@@ -114,6 +114,8 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
 
         assertThat(json.read("$.parameter", String.class)).isEqualTo("filter[debtor]");
         assertThat(json.read("$.status", Integer.class)).isEqualTo(400);
+        assertThat(json.read("$.detail", String.class)).isEqualTo(
+                "undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, order_date, place, search, shipped, shipped_date, status");
     }
 
     @Test
