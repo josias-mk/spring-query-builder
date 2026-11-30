@@ -16,7 +16,9 @@ interface ProductRepository extends JpaRepository<Product, Integer>, JpaSpecific
                         property("discontinued"),
                         property("tag", "tags"),
                         property("rating_over", "rating").compare(GREATER_THAN))
-                .sortable(property("name"), property("unit_price"))
+                .sortable(
+                        property("name"),
+                        property("unit_price"))
                 .includable(property("category"))
                 .defaultSort("name")
                 .build();

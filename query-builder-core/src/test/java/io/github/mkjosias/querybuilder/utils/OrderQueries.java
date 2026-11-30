@@ -50,8 +50,12 @@ public final class OrderQueries {
                     rule("ordered_from", (raw, conversion) ->
                             field(Order::getOrderDate).atLeast(conversion.convert(raw, LocalDate.class))),
                     rule("place", (raw, conversion) -> place(raw)))
-            .sortable(property("order_date"), property("freight"))
-            .includable(property("customer"), property("details"))
+            .sortable(
+                    property("order_date"),
+                    property("freight"))
+            .includable(
+                    property("customer"),
+                    property("details"))
             .defaultSort("-order_date")
             .build();
 

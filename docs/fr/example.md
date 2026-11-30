@@ -217,8 +217,14 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName"))),
                         rule("place", new PlaceRule()),
                         rule("shipped", spec(shipped)))
-                .sortable(property("freight"), property("order_date"), property("company", "customer.companyName"))
-                .includable(property("customer"), property("details"), property("details_product", "details.product"))
+                .sortable(
+                        property("freight"),
+                        property("order_date"),
+                        property("company", "customer.companyName"))
+                .includable(
+                        property("customer"),
+                        property("details"),
+                        property("details_product", "details.product"))
                 .defaultSort("-order_date")
                 .build();
     }

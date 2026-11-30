@@ -91,7 +91,10 @@ public final class Queries {
                             .or(field(ORDER_CUSTOMER_ID)
                                     .is("ALFKI")
                                     .and(field(ORDER_FREIGHT).greaterThan(new BigDecimal("50")))))))
-            .sortable(property("order_date"), property("freight"), property("company", "customer.companyName"))
+            .sortable(
+                    property("order_date"),
+                    property("freight"),
+                    property("company", "customer.companyName"))
             .includable(
                     property("customer"),
                     property("employee"),
@@ -115,7 +118,9 @@ public final class Queries {
                     rule("search", anyOf(contains("companyName"), contains("contactName"))),
                     rule("search_all", allOf(contains("companyName"), contains("contactName"))))
             .sortable(property("company", "companyName"))
-            .includable(property("orders"), property("demographics"))
+            .includable(
+                    property("orders"),
+                    property("demographics"))
             .defaultSort("company")
             .build();
 
@@ -126,7 +131,10 @@ public final class Queries {
                     rule("no_manager", byCondition((raw, conversion) -> field(Employee::getManager).isEmpty())),
                     property("territory", "territories.name"))
             .sortable(property("last_name"))
-            .includable(property("manager"), property("subordinates"), property("territories"))
+            .includable(
+                    property("manager"),
+                    property("subordinates"),
+                    property("territories"))
             .defaultSort("last_name")
             .build();
 
@@ -155,7 +163,9 @@ public final class Queries {
                     property("tag", "tags"),
                     property("tag_like", "tags").compare(CONTAINS))
             .sortable(property("name"))
-            .includable(property("category"), property("tags"))
+            .includable(
+                    property("category"),
+                    property("tags"))
             .defaultSort("name")
             .build();
 
@@ -165,7 +175,9 @@ public final class Queries {
                     property("shelf_over", "shelfLifeDays").compare(GREATER_THAN),
                     property("tag", "tags"))
             .sortable(property("name"))
-            .includable(property("category"), property("tags"))
+            .includable(
+                    property("category"),
+                    property("tags"))
             .defaultSort("name")
             .build();
 
@@ -175,8 +187,12 @@ public final class Queries {
                     property("category", "product.category.name"),
                     property("customer", "order.customer.id"),
                     property("quantity_over", "quantity").compare(GREATER_THAN))
-            .sortable(property("product", "product.name"), property("order", "id.orderId"))
-            .includable(property("product"), property("order"))
+            .sortable(
+                    property("product", "product.name"),
+                    property("order", "id.orderId"))
+            .includable(
+                    property("product"),
+                    property("order"))
             .defaultSort("order")
             .build();
 }

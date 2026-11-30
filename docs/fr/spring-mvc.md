@@ -49,8 +49,12 @@ interface ProductRepository extends JpaRepository<Product, Integer>, JpaSpecific
 
     default JpaUrlQuery<Product> urlQuery() {
         return JpaUrlQuery.of(Product.class)
-                .filterable(property("category", "category.name"), property("discontinued"))
-                .sortable(property("name"), property("unit_price"))
+                .filterable(
+                        property("category", "category.name"),
+                        property("discontinued"))
+                .sortable(
+                        property("name"),
+                        property("unit_price"))
                 .build();
     }
 }
