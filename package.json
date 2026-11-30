@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vitepress dev docs --port 4176",
+    "dev": "vitepress dev docs --port 4177",
     "build": "vitepress build docs"
   },
   "devDependencies": {
