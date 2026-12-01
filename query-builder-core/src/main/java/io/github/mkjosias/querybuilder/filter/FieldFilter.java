@@ -95,6 +95,11 @@ public final class FieldFilter<T> implements Filter<T> {
     }
 
     @Override
+    public List<String> paths() {
+        return List.of(path);
+    }
+
+    @Override
     public Condition<T> read(String code, List<String> values, Conversion conversion) {
         Operator operator = operator(code);
         if (operator.equals(Operator.IS) || operator.equals(Operator.IN)) {

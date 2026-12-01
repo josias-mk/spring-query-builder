@@ -41,6 +41,11 @@ public final class JpaAggregateRule<T> implements JpaValueRule<T> {
     }
 
     @Override
+    public List<String> paths() {
+        return List.of(path);
+    }
+
+    @Override
     public void bind(Class<?> type) {
         PropertyPath resolved = PropertyPaths.resolve(type, path);
         PropertyPath last = resolved.stream().reduce((first, second) -> second).orElse(resolved);

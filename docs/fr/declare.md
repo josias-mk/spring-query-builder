@@ -9,6 +9,17 @@ Une déclaration est trois listes : `filterable(…)`, `sortable(…)` et `inclu
 
 Un chemin est vérifié contre l'entité quand la déclaration se construit : `"customer.adress.city"` est refusé avec « No property 'adress' found for type 'Customer'; Did you mean 'address' ».
 
+Cette vérification lit la classe Java. Un champ qui existe dans la classe mais n'est pas enregistré en base (`@Transient`, ou un getter sans champ) la passe, et échoue à la première requête. `validate(metamodel)` comble ce trou : pour chaque chemin, il demande à JPA si chaque champ est enregistré.
+
+```java
+JpaUrlQuery<Order> declaration = JpaUrlQuery.of(Order.class)…build();
+declaration.validate(entityManagerFactory.getMetamodel());
+```
+
+Le module Spring MVC l'appelle pour toi à la première utilisation d'une déclaration, si l'application a une seule `EntityManagerFactory`. Un champ non enregistré est alors refusé avec un message de la bibliothèque : `filter note: 'note' is not a mapped attribute of Order`.
+
+- **Vérifié :** les chemins que tu écris en texte : `property("city", "customer.address.city")`, `contains("companyName")` et les autres règles de la bibliothèque, `count("details")` et les autres valeurs.
+- **Non vérifié :** une condition que tu écris en code (`spec(…)`, une lambda) : la bibliothèque ne peut pas lire dedans. Un champ inconnu y reste refusé à la première requête, avec le message de JPA.
 
 ## Les filtres
 

@@ -89,6 +89,11 @@ public final class FilterRules {
         public void bind(Class<T> type) {
             members.forEach(member -> member.bind(type));
         }
+
+        @Override
+        public List<String> paths() {
+            return members.stream().flatMap(member -> member.paths().stream()).toList();
+        }
     }
 
     private static final class OperatorRule<T> implements FilterRule<T> {
@@ -105,6 +110,11 @@ public final class FilterRules {
         @Override
         public void bind(Class<T> type) {
             resolved = PropertyPaths.resolve(type, text);
+        }
+
+        @Override
+        public List<String> paths() {
+            return List.of(text);
         }
 
         @Override

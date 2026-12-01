@@ -6,10 +6,14 @@ import io.github.mkjosias.querybuilder.entry.FilterEntry;
 import io.github.mkjosias.querybuilder.entry.IncludeEntry;
 import io.github.mkjosias.querybuilder.entry.SelectEntry;
 import io.github.mkjosias.querybuilder.entry.SortEntry;
+import io.github.mkjosias.querybuilder.filter.PropertyPaths;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.request.Parameters;
+import io.github.mkjosias.querybuilder.value.DeclaredPath;
+import jakarta.persistence.metamodel.Metamodel;
 import java.util.Collection;
 import java.util.Map;
+import org.springframework.data.core.PropertyPath;
 
 public final class JpaUrlQuery<T> {
 
@@ -31,6 +35,24 @@ public final class JpaUrlQuery<T> {
 
     public JpaParsedQuery<T> read(Parameters parameters) {
         return new JpaParsedQuery<>(query.read(parameters), translator);
+    }
+
+    public JpaUrlQuery<T> validate(Metamodel metamodel) {
+        for (DeclaredPath declared : query.declaredPaths()) {
+            PropertyPath node = PropertyPaths.resolve(declared.root(), declared.path());
+            while (node != null) {
+                Class<?> owner = node.getOwningType().getType();
+                try {
+                    metamodel.managedType(owner).getAttribute(node.getSegment());
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalStateException(
+                            declared.origin() + ": '" + node.getSegment() + "' is not a mapped attribute of "
+                                    + owner.getSimpleName());
+                }
+                node = node.hasNext() ? node.next() : null;
+            }
+        }
+        return this;
     }
 
     public static final class Builder<T> {

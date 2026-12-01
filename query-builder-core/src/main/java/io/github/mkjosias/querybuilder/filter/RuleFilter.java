@@ -22,6 +22,11 @@ public final class RuleFilter<T> implements Filter<T> {
     }
 
     @Override
+    public List<String> paths() {
+        return rule.paths();
+    }
+
+    @Override
     public Condition<T> read(String operator, List<String> values, Conversion conversion) {
         if (!operator.isEmpty()) {
             throw new UnknownParameterException("filter[" + name + "][" + operator + "]", List.of());

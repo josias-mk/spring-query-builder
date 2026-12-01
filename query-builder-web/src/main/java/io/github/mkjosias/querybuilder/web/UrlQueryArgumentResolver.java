@@ -2,6 +2,7 @@ package io.github.mkjosias.querybuilder.web;
 
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import jakarta.persistence.EntityManagerFactory;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -47,11 +48,17 @@ public final class UrlQueryArgumentResolver implements HandlerMethodArgumentReso
         }
         UrlQuery choice = parameter.getParameterAnnotation(UrlQuery.class);
         Key key = new Key(ClassUtils.getUserClass(parameter.getContainingClass()), entity, choice == null ? "" : choice.value());
-        JpaUrlQuery<?> declaration = declarations.computeIfAbsent(key, this::declare);
+        JpaUrlQuery<?> declaration = declarations.computeIfAbsent(key, this::declareAndValidate);
 
         Map<String, List<String>> parameters = new LinkedHashMap<>();
         request.getParameterMap().forEach((name, values) -> parameters.put(name, Arrays.asList(values)));
         return declaration.read(parameters);
+    }
+
+    private JpaUrlQuery<?> declareAndValidate(Key key) {
+        JpaUrlQuery<?> declaration = declare(key);
+        EntityManagerFactory factory = context.getBeanProvider(EntityManagerFactory.class).getIfUnique();
+        return factory == null ? declaration : declaration.validate(factory.getMetamodel());
     }
 
     private JpaUrlQuery<?> declare(Key key) {

@@ -29,6 +29,7 @@ import io.github.mkjosias.querybuilder.select.SelectedRelation;
 import io.github.mkjosias.querybuilder.sort.CustomSort;
 import io.github.mkjosias.querybuilder.value.Computed;
 import io.github.mkjosias.querybuilder.value.ComputedRelation;
+import io.github.mkjosias.querybuilder.value.DeclaredPath;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -84,6 +85,37 @@ public final class UrlQuery<T> {
 
     public Class<T> type() {
         return type;
+    }
+
+    public List<DeclaredPath> declaredPaths() {
+        List<DeclaredPath> paths = new ArrayList<>();
+        filters.forEach((name, filter) ->
+                filter.paths().forEach(path -> paths.add(new DeclaredPath(type, path, "filter " + name))));
+        sorts.forEach((name, path) -> paths.add(new DeclaredPath(type, path, "sort " + name)));
+        includes.forEach((name, include) -> {
+            if (include.custom() == null) {
+                paths.add(new DeclaredPath(type, include.path(), "include " + name));
+            }
+        });
+        selects.forEach((name, path) -> paths.add(new DeclaredPath(type, path, "field " + name)));
+        relationSelects.forEach((relation, columns) -> {
+            Class<?> related = relatedType(relation);
+            columns.forEach((name, path) ->
+                    paths.add(new DeclaredPath(related, path, "field " + relation + "." + name)));
+        });
+        values.forEach((name, value) ->
+                value.rule().paths().forEach(path -> paths.add(new DeclaredPath(type, path, "include " + name))));
+        relationValues.forEach((relation, declared) -> {
+            Class<?> related = relatedType(relation);
+            declared.forEach((name, value) -> value.rule()
+                    .paths()
+                    .forEach(path -> paths.add(new DeclaredPath(related, path, "include " + relation + "." + name))));
+        });
+        return List.copyOf(paths);
+    }
+
+    private Class<?> relatedType(String relation) {
+        return PropertyPaths.resolve(type, includes.get(relation).path()).getLeafType();
     }
 
     public ParsedQuery<T> read(Parameters parameters) {

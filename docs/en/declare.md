@@ -9,6 +9,17 @@ A declaration is three lists: `filterable(…)`, `sortable(…)` and `includable
 
 A path is checked against the entity when the declaration is built: `"customer.adress.city"` is refused with « No property 'adress' found for type 'Customer'; Did you mean 'address' ».
 
+That check reads the Java class. A field that exists in the class but is not saved in the database (`@Transient`, or a getter with no field) passes it, and fails at the first query. `validate(metamodel)` closes that gap: it asks JPA, for each path, whether every field of it is saved.
+
+```java
+JpaUrlQuery<Order> declaration = JpaUrlQuery.of(Order.class)…build();
+declaration.validate(entityManagerFactory.getMetamodel());
+```
+
+The Spring MVC module calls it for you when a declaration is first used, if the application has one `EntityManagerFactory`. A field that is not saved is then refused with a message of the library: `filter note: 'note' is not a mapped attribute of Order`.
+
+- **Checked:** the paths you write as text: `property("city", "customer.address.city")`, `contains("companyName")` and the other rules of the library, `count("details")` and the other values.
+- **Not checked:** a condition you write as code (`spec(…)`, a lambda): the library cannot read inside it. An unknown field there is still refused at the first query, with the message of JPA.
 
 ## Filters
 

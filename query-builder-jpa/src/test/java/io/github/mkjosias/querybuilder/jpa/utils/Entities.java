@@ -28,7 +28,8 @@ final class Entities {
             Product.class,
             PerishableProduct.class,
             Order.class,
-            OrderDetail.class);
+            OrderDetail.class,
+            UnmappedFields.class);
 
     private Entities() {}
 }
