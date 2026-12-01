@@ -17,8 +17,8 @@ public record FilterProperty(Property property, List<FilterOption> options, Oper
         }
     }
 
-    public FilterProperty only(Operator... operators) {
-        return with(FilterOption.only(operators));
+    public FilterProperty operators(Operator... operators) {
+        return with(FilterOption.operators(operators));
     }
 
     public FilterProperty separator(String separator) {

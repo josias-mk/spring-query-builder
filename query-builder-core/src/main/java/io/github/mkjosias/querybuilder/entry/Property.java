@@ -17,8 +17,8 @@ public record Property(String name, String path)
         return path == null ? Names.property(name) : path;
     }
 
-    public FilterProperty only(Operator... operators) {
-        return new FilterProperty(this, List.of(FilterOption.only(operators)), null);
+    public FilterProperty operators(Operator... operators) {
+        return new FilterProperty(this, List.of(FilterOption.operators(operators)), null);
     }
 
     public FilterProperty separator(String separator) {

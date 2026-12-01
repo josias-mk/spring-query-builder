@@ -1,6 +1,6 @@
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyOf;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
@@ -25,7 +25,7 @@ interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecifi
         return JpaUrlQuery.of(Customer.class)
                 .filterable(
                         property("country", "address.country"),
-                        rule("search", anyOf(contains("companyName"), contains("contactName"))))
+                        rule("search", anyMatch(contains("companyName"), contains("contactName"))))
                 .sortable(
                         property("company_name"),
                         rule("name_length", (root, cb, ascending) -> ascending

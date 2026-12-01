@@ -22,7 +22,7 @@ public final class JpaRules {
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> JpaFilterRule<T> anyOf(JpaFilterRule<T>... rules) {
+    public static <T> JpaFilterRule<T> anyMatch(JpaFilterRule<T>... rules) {
         if (rules.length == 0) {
             throw new IllegalArgumentException("a group needs at least one rule");
         }
@@ -31,7 +31,7 @@ public final class JpaRules {
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> JpaFilterRule<T> allOf(JpaFilterRule<T>... rules) {
+    public static <T> JpaFilterRule<T> allMatch(JpaFilterRule<T>... rules) {
         if (rules.length == 0) {
             throw new IllegalArgumentException("a group needs at least one rule");
         }

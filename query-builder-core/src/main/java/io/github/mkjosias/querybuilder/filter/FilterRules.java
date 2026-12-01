@@ -19,13 +19,13 @@ public final class FilterRules {
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> FilterRule<T> anyOf(FilterRule<T>... members) {
+    public static <T> FilterRule<T> anyMatch(FilterRule<T>... members) {
         return new Group<>(List.of(members), Condition::or);
     }
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> FilterRule<T> allOf(FilterRule<T>... members) {
+    public static <T> FilterRule<T> allMatch(FilterRule<T>... members) {
         return new Group<>(List.of(members), Condition::and);
     }
 

@@ -8,8 +8,8 @@ import static io.github.mkjosias.querybuilder.condition.Operator.IS_NOT;
 import static io.github.mkjosias.querybuilder.condition.Operator.STARTS_WITH;
 import static io.github.mkjosias.querybuilder.entry.Entries.property;
 import static io.github.mkjosias.querybuilder.entry.Entries.rule;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.allOf;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyOf;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.allMatch;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.eq;
 
@@ -45,8 +45,8 @@ public final class OrderQueries {
                     property("freight_over", "freight").compare(GREATER_THAN),
                     property("freight_not", "freight").compare(IS_NOT),
                     property("country", "customer.address.country"),
-                    rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName"))),
-                    rule("both", allOf(eq("customer.id"), eq("customer.address.country"))),
+                    rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName"))),
+                    rule("both", allMatch(eq("customer.id"), eq("customer.address.country"))),
                     rule("ordered_from", (raw, conversion) ->
                             field(Order::getOrderDate).atLeast(conversion.convert(raw, LocalDate.class))),
                     rule("place", (raw, conversion) -> place(raw)))

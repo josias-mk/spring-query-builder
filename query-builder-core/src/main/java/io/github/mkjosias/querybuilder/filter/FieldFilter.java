@@ -61,14 +61,14 @@ public final class FieldFilter<T> implements Filter<T> {
         Set<Operator> allowed = standard;
         String separator = ",";
         for (FilterOption option : options) {
-            if (option instanceof FilterOption.Only only) {
-                for (Operator operator : only.operators()) {
+            if (option instanceof FilterOption.Operators given) {
+                for (Operator operator : given.operators()) {
                     if (!standard.contains(operator)) {
                         throw new IllegalArgumentException("operator " + operator.name() + " is not allowed on "
                                 + type.getSimpleName() + " in filter " + name);
                     }
                 }
-                Set<Operator> restricted = new LinkedHashSet<>(only.operators());
+                Set<Operator> restricted = new LinkedHashSet<>(given.operators());
                 restricted.add(Operator.IS);
                 allowed = Set.copyOf(restricted);
             } else if (option instanceof FilterOption.Separator given) {

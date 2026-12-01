@@ -21,7 +21,7 @@ class UnknownParameterMessageTests {
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .filterable(
                     property("order_date"),
-                    property("freight").only(GREATER_THAN),
+                    property("freight").operators(GREATER_THAN),
                     property("city", "customer.address.city"),
                     rule("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
             .sortable(

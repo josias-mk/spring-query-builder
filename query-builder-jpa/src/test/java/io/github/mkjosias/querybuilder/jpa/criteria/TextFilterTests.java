@@ -48,12 +48,12 @@ class TextFilterTests extends IntegrationTestBase {
     }
 
     @Test
-    void anyOfAppliesTheValueToEveryMemberWithOr() {
+    void anyMatchAppliesTheValueToEveryMemberWithOr() {
         assertThat(customerIds("filter[search]", "mar")).containsExactlyInAnyOrder("ALFKI", "FRUIT", "HANAR");
     }
 
     @Test
-    void allOfAppliesTheValueToEveryMemberWithAnd() {
+    void allMatchAppliesTheValueToEveryMemberWithAnd() {
         assertThat(customerIds("filter[search_all]", "a")).containsExactlyInAnyOrder("ALFKI", "BONAP", "FRUIT", "HANAR");
     }
 

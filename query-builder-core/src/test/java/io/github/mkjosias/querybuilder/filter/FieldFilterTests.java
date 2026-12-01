@@ -29,7 +29,7 @@ class FieldFilterTests {
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .filterable(
                     property("order_date"),
-                    property("freight").only(GREATER_THAN),
+                    property("freight").operators(GREATER_THAN),
                     property("city", "customer.address.city"),
                     property("customer", "customer.id"))
             .build();
@@ -134,7 +134,7 @@ class FieldFilterTests {
 
     @Test
     void anOperatorOutsideTheTypeIsRefusedWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(property("freight").only(CONTAINS)))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(property("freight").operators(CONTAINS)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("contains");
     }

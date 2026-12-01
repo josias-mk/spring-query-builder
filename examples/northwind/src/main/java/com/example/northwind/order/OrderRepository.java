@@ -1,7 +1,7 @@
 package com.example.northwind.order;
 
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyOf;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
@@ -21,11 +21,11 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         property("status"),
                         property("order_date"),
                         property("shipped_date"),
-                        property("freight").only(GREATER_THAN),
+                        property("freight").operators(GREATER_THAN),
                         property("country", "customer.address.country"),
                         property("city", "customer.address.city"),
                         property("customer", "customer.id").separator(";"),
-                        rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName"))),
+                        rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName"))),
                         rule("place", new PlaceRule()),
                         rule("shipped", spec(shipped)))
                 .sortable(

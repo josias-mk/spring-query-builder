@@ -14,11 +14,11 @@ A path is checked against the entity when the declaration is built: `"customer.a
 | Declaration | URL |
 |---|---|
 | `property("status")` | `filter[status]=SHIPPED` |
-| `property("freight").only(GREATER_THAN)` | `filter[freight]=30`, `filter[freight][gt]=30` |
+| `property("freight").operators(GREATER_THAN)` | `filter[freight]=30`, `filter[freight][gt]=30` |
 | `property("country", "customer.address.country")` | `filter[country]=France` |
 | `property("customer", "customer.id").separator(";")` | `filter[customer]=ALFKI;BONAP` |
 | `property("freight_over", "freight").compare(GREATER_THAN)` | `filter[freight_over]=30` |
-| `rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName")))` | `filter[search]=ha` |
+| `rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName")))` | `filter[search]=ha` |
 | `rule("place", new PlaceRule())` | `filter[place]=France:Lyon` |
 | `rule("shipped", spec(SHIPPED))` | `filter[shipped]=1` |
 
@@ -38,28 +38,28 @@ The name of the filter is the name in the URL, the first argument. Two filters w
 | `[null]` | `true`: empty; `false`: not empty | yes | yes | yes |
 | `[contains]`, `[starts]`, `[ends]` | contains, starts with, ends with (ignoring case) | yes | no | no |
 
-A comparison the type does not allow, or that `only(…)` does not list, is a 400 on `filter[x][comparison]`. `only(…)` always keeps the equality. It must name comparisons the type allows: `only(CONTAINS)` on a number is refused when the declaration is built.
+A comparison the type does not allow, or that `operators(…)` does not list, is a 400 on `filter[x][comparison]`. `operators(…)` names the comparisons the client may write on this filter, and always keeps the equality. It must name comparisons the type allows: `operators(CONTAINS)` on a number is refused when the declaration is built. Without `operators(…)`, a filter accepts every comparison its type allows (the table above).
 
-The options chain on the entry they follow: `property("customer", "customer.id").only(CONTAINS).separator(";")`. They apply to a filter only: a sort or a relation does not accept them.
+The options chain on the entry they follow: `property("customer", "customer.id").operators(CONTAINS).separator(";")`. They apply to a filter only: a sort or a relation does not accept them.
 
 ### One comparison per name
 
-`compare(…)` fixes the comparison of a filter: `property("freight_over", "freight").compare(GREATER_THAN)`, `property("company", "customer.companyName").compare(CONTAINS)`. The URL is then `filter[freight_over]=30` and `filter[company]=fruit`, with no brackets. The comparison is one of `IS`, `IS_NOT`, `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`; `BETWEEN` and the others that need several values are refused. `compare(…)` cannot be combined with `only(…)` or `separator(…)`.
+`compare(…)` fixes the comparison of a filter: `property("freight_over", "freight").compare(GREATER_THAN)`, `property("company", "customer.companyName").compare(CONTAINS)`. The URL is then `filter[freight_over]=30` and `filter[company]=fruit`, with no brackets. The comparison is one of `IS`, `IS_NOT`, `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`; `BETWEEN` and the others that need several values are refused. `compare(…)` cannot be combined with `operators(…)` or `separator(…)`.
 
 ### Search on several fields
 
-`anyOf(…)` joins its members with `or`, `allOf(…)` with `and`. The members are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts` and `ends`, each with the path of a field in text. The value of the URL goes to every member: `filter[search]=ha` looks for `ha` in the company name or in the last name of the employee.
+`anyMatch(…)` joins its members with `or`, `allMatch(…)` with `and`. The members are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts` and `ends`, each with the path of a field in text. The value of the URL goes to every member: `filter[search]=ha` looks for `ha` in the company name or in the last name of the employee.
 
 ### Your own rule
 
 A rule of your own is a `JpaFilterRule<T>`: the door of the JPA module. Each database module has its own (a jOOQ module would have a `JooqFilterRule`).
 
 - It receives the text of the URL and returns a Spring Data `Specification`, written in JPA: nothing is forbidden, and it is the way to use a `Specification` you already have. `spec(SHIPPED)` makes a rule from a constant `Specification`; `by(raw -> specification)` makes one from a lambda (the lambda needs `by`, which tells Java it is a `JpaFilterRule`). A rule is a class when it is worth a name: `new PlaceRule()` in the example.
-- `JpaRules.anyOf(…)` and `JpaRules.allOf(…)` join rules with `or` and `and`: `rule("done", anyOf(spec(SHIPPED), spec(CANCELLED)))`.
+- `JpaRules.anyMatch(…)` and `JpaRules.allMatch(…)` join rules with `or` and `and`: `rule("done", anyMatch(spec(SHIPPED), spec(CANCELLED)))`.
 - For a simple condition, `byCondition(…)` writes the rule with the words of the library (next section), with the conversion of the declaration: `rule("not_shipped", byCondition((raw, conversion) -> field(Order::getShippedDate).isEmpty()))`. A conversion error inside it is a 422 on `filter.not_shipped`. A lambda with two arguments always goes through `byCondition(…)`: written alone in `rule(…)`, Java cannot tell it from the rule of a relation.
 - A rule only accepts the equality form: `filter[place][gt]=…` is a 400.
 
-`FilterRule<T>`, the interface behind `anyOf(contains(…), contains(…))` and `byCondition(…)`, is what the library supplies. You do not need to write one.
+`FilterRule<T>`, the interface behind `anyMatch(contains(…), contains(…))` and `byCondition(…)`, is what the library supplies. You do not need to write one.
 
 ## Values
 

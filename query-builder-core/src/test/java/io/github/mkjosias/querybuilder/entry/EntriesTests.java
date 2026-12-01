@@ -81,8 +81,8 @@ class EntriesTests {
     }
 
     @Test
-    void compareCannotBeCombinedWithOnlyOrSeparator() {
-        assertThatThrownBy(() -> property("freight").only(GREATER_THAN).compare(LESS_THAN))
+    void compareCannotBeCombinedWithOperatorsOrSeparator() {
+        assertThatThrownBy(() -> property("freight").operators(GREATER_THAN).compare(LESS_THAN))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("compare cannot be combined");
         assertThatThrownBy(() -> property("freight").compare(GREATER_THAN).separator(";"))
@@ -93,7 +93,7 @@ class EntriesTests {
     @Test
     void optionsChainOnTheSameProperty() {
         UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(property("customer", "customer.id").only(CONTAINS).separator(";"))
+                .filterable(property("customer", "customer.id").operators(CONTAINS).separator(";"))
                 .build();
 
         assertThat(read(query, "filter[customer]", "ALFKI;BONAP").condition())
@@ -131,7 +131,7 @@ class EntriesTests {
     @Test
     void aFilterNameIsDeclaredOnce() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .filterable(property("freight"), property("freight").only(GREATER_THAN)))
+                        .filterable(property("freight"), property("freight").operators(GREATER_THAN)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("freight");
     }

@@ -3,8 +3,8 @@ package io.github.mkjosias.querybuilder.jpa;
 import static io.github.mkjosias.querybuilder.condition.Conditions.field;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
-import static io.github.mkjosias.querybuilder.jpa.JpaRules.allOf;
-import static io.github.mkjosias.querybuilder.jpa.JpaRules.anyOf;
+import static io.github.mkjosias.querybuilder.jpa.JpaRules.allMatch;
+import static io.github.mkjosias.querybuilder.jpa.JpaRules.anyMatch;
 import static io.github.mkjosias.querybuilder.jpa.JpaRules.by;
 import static io.github.mkjosias.querybuilder.jpa.JpaRules.byCondition;
 import static io.github.mkjosias.querybuilder.jpa.JpaRules.spec;
@@ -54,8 +54,8 @@ class CustomRulesTests extends IntegrationTestBase {
                     property("customer", "customer.id"),
                     rule("shipped", spec(SHIPPED)),
                     rule("cancelled", by(raw -> (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.CANCELLED))),
-                    rule("done", anyOf(spec(SHIPPED), by(raw -> (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.CANCELLED)))),
-                    rule("bonap_shipped", allOf(spec(SHIPPED), by(raw -> (order, query, cb) -> cb.equal(order.get("customer").get("id"), "BONAP")))),
+                    rule("done", anyMatch(spec(SHIPPED), by(raw -> (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.CANCELLED)))),
+                    rule("bonap_shipped", allMatch(spec(SHIPPED), by(raw -> (order, query, cb) -> cb.equal(order.get("customer").get("id"), "BONAP")))),
                     rule("unshipped_date", byCondition((raw, conversion) -> field(Order::getShippedDate).isEmpty())),
                     rule("from", byCondition((raw, conversion) -> field(Order::getOrderDate).atLeast(conversion.convert(raw, LocalDate.class)))))
             .build();

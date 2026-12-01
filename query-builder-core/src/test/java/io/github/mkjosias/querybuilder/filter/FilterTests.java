@@ -78,7 +78,7 @@ class FilterTests {
     }
 
     @Test
-    void anyOfAppliesTheValueToEveryMemberWithOr() {
+    void anyMatchAppliesTheValueToEveryMemberWithOr() {
         Condition<Order> condition = read("filter[search]", "x").condition().orElseThrow();
 
         assertThat(condition).isEqualTo(new Or<>(
@@ -87,7 +87,7 @@ class FilterTests {
     }
 
     @Test
-    void allOfAppliesTheValueToEveryMemberWithAnd() {
+    void allMatchAppliesTheValueToEveryMemberWithAnd() {
         Condition<Order> condition = read("filter[both]", "x").condition().orElseThrow();
 
         assertThat(condition).isEqualTo(new And<>(

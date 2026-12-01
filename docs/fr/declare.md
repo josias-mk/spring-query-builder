@@ -14,11 +14,11 @@ Un chemin est vérifié contre l'entité quand la déclaration se construit : `"
 | Déclaration | URL |
 |---|---|
 | `property("status")` | `filter[status]=SHIPPED` |
-| `property("freight").only(GREATER_THAN)` | `filter[freight]=30`, `filter[freight][gt]=30` |
+| `property("freight").operators(GREATER_THAN)` | `filter[freight]=30`, `filter[freight][gt]=30` |
 | `property("country", "customer.address.country")` | `filter[country]=France` |
 | `property("customer", "customer.id").separator(";")` | `filter[customer]=ALFKI;BONAP` |
 | `property("freight_over", "freight").compare(GREATER_THAN)` | `filter[freight_over]=30` |
-| `rule("search", anyOf(contains("customer.companyName"), contains("employee.lastName")))` | `filter[search]=ha` |
+| `rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName")))` | `filter[search]=ha` |
 | `rule("place", new PlaceRule())` | `filter[place]=France:Lyon` |
 | `rule("shipped", spec(SHIPPED))` | `filter[shipped]=1` |
 
@@ -38,28 +38,28 @@ Le nom du filtre est le nom dans l'URL, le premier argument. Deux filtres de mê
 | `[null]` | `true` : vide ; `false` : non vide | oui | oui | oui |
 | `[contains]`, `[starts]`, `[ends]` | contient, commence par, finit par (sans la casse) | oui | non | non |
 
-Une comparaison que le type n'autorise pas, ou que `only(…)` ne liste pas, est un 400 sur `filter[x][comparaison]`. `only(…)` garde toujours l'égalité. Il doit nommer des comparaisons que le type autorise : `only(CONTAINS)` sur un nombre est refusé à la construction de la déclaration.
+Une comparaison que le type n'autorise pas, ou que `operators(…)` ne liste pas, est un 400 sur `filter[x][comparaison]`. `operators(…)` nomme les comparaisons que le client peut écrire sur ce filtre, et garde toujours l'égalité. Il doit nommer des comparaisons que le type autorise : `operators(CONTAINS)` sur un nombre est refusé à la construction de la déclaration. Sans `operators(…)`, un filtre accepte toutes les comparaisons que son type autorise (le tableau ci-dessus).
 
-Les options s'enchaînent sur l'entrée qu'elles suivent : `property("customer", "customer.id").only(CONTAINS).separator(";")`. Elles s'appliquent à un filtre seulement : un tri ou une relation ne les accepte pas.
+Les options s'enchaînent sur l'entrée qu'elles suivent : `property("customer", "customer.id").operators(CONTAINS).separator(";")`. Elles s'appliquent à un filtre seulement : un tri ou une relation ne les accepte pas.
 
 ### Une comparaison par nom
 
-`compare(…)` fixe la comparaison d'un filtre : `property("freight_over", "freight").compare(GREATER_THAN)`, `property("company", "customer.companyName").compare(CONTAINS)`. L'URL est alors `filter[freight_over]=30` et `filter[company]=fruit`, sans crochets. La comparaison est l'une de `IS`, `IS_NOT`, `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH` ; `BETWEEN` et les autres qui demandent plusieurs valeurs sont refusées. `compare(…)` ne se combine pas avec `only(…)` ni `separator(…)`.
+`compare(…)` fixe la comparaison d'un filtre : `property("freight_over", "freight").compare(GREATER_THAN)`, `property("company", "customer.companyName").compare(CONTAINS)`. L'URL est alors `filter[freight_over]=30` et `filter[company]=fruit`, sans crochets. La comparaison est l'une de `IS`, `IS_NOT`, `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH` ; `BETWEEN` et les autres qui demandent plusieurs valeurs sont refusées. `compare(…)` ne se combine pas avec `operators(…)` ni `separator(…)`.
 
 ### Recherche sur plusieurs champs
 
-`anyOf(…)` relie ses membres par `or`, `allOf(…)` par `and`. Les membres sont `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts` et `ends`, chacun avec le chemin d'un champ en texte. La valeur de l'URL va à chaque membre : `filter[search]=ha` cherche `ha` dans le nom de la société ou dans le nom de famille de l'employé.
+`anyMatch(…)` relie ses membres par `or`, `allMatch(…)` par `and`. Les membres sont `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts` et `ends`, chacun avec le chemin d'un champ en texte. La valeur de l'URL va à chaque membre : `filter[search]=ha` cherche `ha` dans le nom de la société ou dans le nom de famille de l'employé.
 
 ### Ta propre règle
 
 Une règle à toi est une `JpaFilterRule<T>` : la porte du module JPA. Chaque module de base a la sienne (un module jOOQ aurait une `JooqFilterRule`).
 
 - Elle reçoit le texte de l'URL et rend une `Specification` de Spring Data, écrite en JPA : rien n'est interdit, et c'est le moyen d'utiliser une `Specification` que tu as déjà. `spec(SHIPPED)` fait une règle d'une `Specification` constante ; `by(raw -> specification)` en fait une d'une lambda (la lambda a besoin de `by`, qui dit à Java que c'est une `JpaFilterRule`). Une règle est une classe quand elle mérite un nom : `new PlaceRule()` dans l'exemple.
-- `JpaRules.anyOf(…)` et `JpaRules.allOf(…)` relient des règles par `or` et `and` : `rule("done", anyOf(spec(SHIPPED), spec(CANCELLED)))`.
+- `JpaRules.anyMatch(…)` et `JpaRules.allMatch(…)` relient des règles par `or` et `and` : `rule("done", anyMatch(spec(SHIPPED), spec(CANCELLED)))`.
 - Pour une condition simple, `byCondition(…)` écrit la règle avec les mots de la bibliothèque (section suivante), avec la conversion de la déclaration : `rule("not_shipped", byCondition((raw, conversion) -> field(Order::getShippedDate).isEmpty()))`. Une erreur de conversion dedans est un 422 sur `filter.not_shipped`. Une lambda à deux arguments passe toujours par `byCondition(…)` : écrite seule dans `rule(…)`, Java ne la distingue pas de la règle d'une relation.
 - Une règle n'accepte que la forme égalité : `filter[place][gt]=…` est un 400.
 
-`FilterRule<T>`, l'interface derrière `anyOf(contains(…), contains(…))` et `byCondition(…)`, est ce que la bibliothèque fournit. Tu n'as pas besoin d'en écrire une.
+`FilterRule<T>`, l'interface derrière `anyMatch(contains(…), contains(…))` et `byCondition(…)`, est ce que la bibliothèque fournit. Tu n'as pas besoin d'en écrire une.
 
 ## Les valeurs
 

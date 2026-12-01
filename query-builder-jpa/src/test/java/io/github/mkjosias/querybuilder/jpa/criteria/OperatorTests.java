@@ -18,7 +18,7 @@ class OperatorTests extends IntegrationTestBase {
                     property("status"),
                     property("order_date"),
                     property("shipped_date"),
-                    property("freight").only(GREATER_THAN),
+                    property("freight").operators(GREATER_THAN),
                     property("country", "customer.address.country"),
                     property("city", "customer.address.city"),
                     property("customer", "customer.id"))

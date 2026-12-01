@@ -9,8 +9,8 @@ import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
 import static io.github.mkjosias.querybuilder.condition.Operator.IS_NOT;
 import static io.github.mkjosias.querybuilder.condition.Operator.LESS_THAN;
 import static io.github.mkjosias.querybuilder.condition.Operator.STARTS_WITH;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.allOf;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyOf;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.allMatch;
+import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
 import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
@@ -115,8 +115,8 @@ public final class Queries {
                     property("country", "address.country"),
                     property("city", "address.city"),
                     property("demographic", "demographics.id"),
-                    rule("search", anyOf(contains("companyName"), contains("contactName"))),
-                    rule("search_all", allOf(contains("companyName"), contains("contactName"))))
+                    rule("search", anyMatch(contains("companyName"), contains("contactName"))),
+                    rule("search_all", allMatch(contains("companyName"), contains("contactName"))))
             .sortable(property("company", "companyName"))
             .includable(
                     property("orders"),
