@@ -40,18 +40,18 @@ class IncludeTests {
     @Test
     void aPathThroughAListIsAList() {
         UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(property("detail_quantity", "details.quantity"))
+                .includable(property("lines", "details"))
                 .build();
 
-        assertThat(query.read(Parameters.of(Map.of("include", List.of("detail_quantity")))).includes())
+        assertThat(query.read(Parameters.of(Map.of("include", List.of("lines")))).includes())
                 .extracting("path", "list")
-                .containsExactly(Tuple.tuple("details.quantity", true));
+                .containsExactly(Tuple.tuple("details", true));
     }
 
     @Test
     void aPathOfSeveralSingleRelationsIsNotAList() {
         UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(property("country", "customer.address.country"))
+                .includable(property("country", "customer.address"))
                 .build();
 
         assertThat(query.read(Parameters.of(Map.of("include", List.of("country")))).includes())

@@ -41,6 +41,8 @@ import jakarta.persistence.TupleElement;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Selection;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +69,9 @@ class OrderColumnsController {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
-        cq.select(cb.tuple(query.selections(root)))
+        List<Selection<?>> selections = new ArrayList<>(query.selections(root));
+        selections.addAll(query.valueSelections(root, cq, cb));
+        cq.select(cb.tuple(selections))
                 .where(query.where().toPredicate(root, cq, cb))
                 .orderBy(query.orders(root, cb));
         return entityManager.createQuery(cq)
@@ -102,6 +106,136 @@ class OrderColumnsController {
 - The relation is joined once, in the same query, and a sort on the same relation reuses that join. The columns of a relation are named `relation.field`; the application can nest them in its own answer.
 - A column without a value is `null` in the `Tuple`. The example application leaves it out of its answers because of `spring.jackson.default-property-inclusion=non_null`.
 - The total of a page is a count query of your own, with `query.where()` as for any other query.
+
+## Add computed values
+
+When the declaration has values ([Declare](/en/declare#compute-values)), `include=details_count,quantity_total` adds them to each row. `query.valueSelections(root, cq, cb)` gives their JPA selections, and the controller above adds them next to the columns (the two lines that build `selections`). `GET /orders/columns?fields=id&include=details_count,quantity_total&sort=order_date&paginate=3` answers
+
+```json
+[{"id": 1, "details_count": 2, "quantity_total": 14},
+ {"id": 2, "details_count": 3, "quantity_total": 31},
+ {"id": 3, "details_count": 1, "quantity_total": 5}]
+```
+
+- A value is one more expression of the same query: one SQL statement reads the columns and the values together, with the filters, the sort and the page as usual. A sort or a filter on a value is written by the application with the selection: `cb.desc((Expression<?>) selection)`.
+- `include=details_count` loads no relation, and `where()` adds no fetch for it. With `include=details,details_count` in an entity query (`findAll(query.where(), …)`), `details` is loaded and the value is simply not read.
+- An empty set gives `count` 0 and `exists` false, and `sum`, `min`, `max` and `avg` give `null` (left out of the answer of the example, like every `null`).
+- A value counts every row of the database: a filter of the Hibernate session (`@Filter`) does not restrict it. With `minQuantity=10` enabled, the order 1 has two lines and `details_count` is 2 while its loaded list holds one.
+- A list loaded by a fetch join and a page in the same query give a wrong page (a line per row, so an order twice): read the values of a list as below.
+
+### The values of the items of a relation
+
+`orders.details_count` is a value of each order of a customer. The page of customers comes first, then the orders of those customers in a second query, with their values: `query.relationValues()` lists the relations whose values are asked, and `query.valueSelections(relation, root, cq, cb)` gives the selections for the root of that second query. The page keeps its size whatever the number of orders, because the orders are read apart. Two queries in all, three with one more level.
+
+```java
+package com.example.northwind.customer;
+
+import com.example.northwind.order.Order;
+import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
+import io.github.mkjosias.querybuilder.value.ComputedRelation;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.TupleElement;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Selection;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+class CustomerOrdersController {
+
+    private final EntityManager entityManager;
+
+    CustomerOrdersController(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    @GetMapping("/customers/with-orders")
+    List<Map<String, Object>> withOrders(JpaParsedQuery<Customer> query, Pageable pageable) {
+        if (query.fields().stream().noneMatch(field -> field.name().equals("id"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fields must contain id");
+        }
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<Customer> root = cq.from(Customer.class);
+        cq.select(cb.tuple(query.selections(root)))
+                .where(query.where().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
+        List<Tuple> customers = entityManager.createQuery(cq)
+                .setFirstResult((int) pageable.getOffset())
+                .setMaxResults(pageable.getPageSize())
+                .getResultList();
+        boolean withOrders = query.includes().stream().anyMatch(include -> include.name().equals("orders"));
+        Map<String, List<Map<String, Object>>> orders =
+                withOrders ? ordersOf(query, customers.stream().map(row -> row.get("id", String.class)).toList()) : Map.of();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Tuple customer : customers) {
+            Map<String, Object> row = row(customer, null);
+            if (withOrders) {
+                row.put("orders", orders.getOrDefault(customer.get("id", String.class), List.of()));
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private Map<String, List<Map<String, Object>>> ordersOf(JpaParsedQuery<Customer> query, List<String> customerIds) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<Order> order = cq.from(Order.class);
+        List<Selection<?>> selections = new ArrayList<>();
+        selections.add(order.get("customer").get("id").alias("customer_id"));
+        selections.add(order.get("id").alias("id"));
+        for (ComputedRelation relation : query.relationValues()) {
+            if (relation.relation().equals("orders")) {
+                selections.addAll(query.valueSelections(relation, order, cq, cb));
+            }
+        }
+        cq.select(cb.tuple(selections))
+                .where(order.get("customer").get("id").in(customerIds))
+                .orderBy(cb.asc(order.get("id")));
+        Map<String, List<Map<String, Object>>> byCustomer = new LinkedHashMap<>();
+        for (Tuple tuple : entityManager.createQuery(cq).getResultList()) {
+            byCustomer
+                    .computeIfAbsent(tuple.get("customer_id", String.class), id -> new ArrayList<>())
+                    .add(row(tuple, "customer_id"));
+        }
+        return byCustomer;
+    }
+
+    private static Map<String, Object> row(Tuple tuple, String skipped) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        for (TupleElement<?> element : tuple.getElements()) {
+            if (!element.getAlias().equals(skipped)) {
+                row.put(element.getAlias(), tuple.get(element.getAlias()));
+            }
+        }
+        return row;
+    }
+}
+```
+
+`GET /customers/with-orders?fields=id,company_name&include=orders,orders.details_count` answers, for the customer ALFKI, the orders 1, 2 and 11 with `details_count` 2, 3 and 2:
+
+```json
+{"id": "ALFKI", "company_name": "Alfreds Futterkiste",
+ "orders": [{"id": 1, "details_count": 2},
+            {"id": 2, "details_count": 3},
+            {"id": 11, "details_count": 2}]}
+```
+
+- `include=orders` alone lists the orders with their `id` and no value. `orders.details_count` without `orders` in the same `include` is validated and ignored, like `fields[customer]` without `include=customer`.
+- A parent without a child has an empty list: the second query returns nothing for it, and an empty list of parents gives `where 1=0`, with no error.
+- A parent that is `null` in a key list is harmless: a `null` in an `in (…)` matches nothing.
 
 ## Sums and groupings: a method of your own
 

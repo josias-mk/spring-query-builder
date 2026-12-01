@@ -4,7 +4,7 @@ Tout est vérifié quand l'URL est lue (l'argument du contrôleur, ou `read(para
 
 | Cas | Réponse | Champ en faute |
 |---|---|---|
-| filtre, tri, relation ou champ (`fields`, `fields[relation]`) non déclaré | 400 | le paramètre (`UnknownParameterException`) |
+| filtre, tri, relation, valeur calculée (`include=details_count`, `include=orders.details_count`) ou champ (`fields`, `fields[relation]`) non déclaré | 400 | le paramètre (`UnknownParameterException`) |
 | comparaison que le type ou `operators(…)` n'autorise pas (`filter[x][contains]` sur une date) | 400 | `filter[x][comparaison]` |
 | valeur qui ne se convertit pas dans le type déclaré (nombre, date) | 422 | `filter.{nom}` (`InvalidFilterValueException`) |
 | `[between]` sans exactement deux valeurs, `[null]` autre que `true` ou `false` | 422 | `filter.{nom}` |

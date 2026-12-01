@@ -4,7 +4,7 @@ Everything is checked when the URL is read (the argument of the controller, or `
 
 | Case | Answer | Parameter at fault |
 |---|---|---|
-| filter, sort, relation or field (`fields`, `fields[relation]`) not declared | 400 | the parameter (`UnknownParameterException`) |
+| filter, sort, relation, computed value (`include=details_count`, `include=orders.details_count`) or field (`fields`, `fields[relation]`) not declared | 400 | the parameter (`UnknownParameterException`) |
 | a comparison the type or `operators(…)` does not allow (`filter[x][contains]` on a date) | 400 | `filter[x][comparison]` |
 | a value that does not convert to the declared type (number, date) | 422 | `filter.{name}` (`InvalidFilterValueException`) |
 | `[between]` without exactly two values, `[null]` other than `true` or `false` | 422 | `filter.{name}` |

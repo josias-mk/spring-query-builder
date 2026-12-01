@@ -9,6 +9,7 @@ A declaration is three lists: `filterable(…)`, `sortable(…)` and `includable
 
 A path is checked against the entity when the declaration is built: `"customer.adress.city"` is refused with « No property 'adress' found for type 'Customer'; Did you mean 'address' ».
 
+
 ## Filters
 
 | Declaration | URL |
@@ -150,6 +151,66 @@ JpaUrlQuery.of(Order.class)
 - The fields of a relation follow the same rules as the others: basic attributes of the related entity, no path, no duplicate. The order of `selectable` and `includable` does not matter.
 - `include=customer` alone adds no column: the columns of a relation are read only when `fields[customer]` asks for them.
 - In the result, the columns of a relation are named `relation.field`, for example `customer.company_name`.
+
+## Compute values
+
+A value is a number computed in SQL and added to each row: how many lines an order has, the sum of their quantities, the highest price. It is declared in `includable(…)` as a rule, `rule(name, function(path))`, with the functions of `JpaValueRules`: `count`, `sum`, `min`, `max`, `avg` and `exists`. The client asks for it with `include`, like a relation.
+
+```java
+JpaUrlQuery.of(Order.class)
+        .includable(
+                property("details"),
+                rule("details_count", JpaValueRules.count("details")),
+                rule("quantity_total", JpaValueRules.sum("details.quantity")),
+                rule("max_price", JpaValueRules.max("details.unitPrice")),
+                rule("has_big_line", JpaValueRules.exists("details").where(BIG_LINE)))
+```
+
+| In the URL | Meaning |
+|---|---|
+| `include=details_count` | the number of lines of each order |
+| `include=details,details_count` | the lines are loaded (entity query) and the value is asked |
+| `include=nope` | 400: `undeclared parameter: include=nope; allowed: details, details_count, has_big_line, max_price, quantity_total` |
+
+- The path goes through relations, to a list or to a single entity, at any depth: `sum("subordinates.orders.details.quantity")`. `count` ends on a relation or on a collection of values (`count("tags")`); `sum` and `avg` end on a number; `min` and `max` end on a number, a date or a text (`min("customer.companyName")`).
+- The path must cross a relation: `max("orderDate")` on an order is refused when the declaration is built (`max needs a path through a relation: orderDate`), like `sum("details")` (`sum needs an attribute, not a relation: details`), `sum("customer.companyName")` (`sum needs a number: customer.companyName`) and a path that does not exist (the usual `No property … found for type …`).
+- `.where(condition)` counts only the rows that match. The condition is a `PredicateSpecification<OrderDetail>` of Spring Data, written with the root of the rows counted: `(line, cb) -> cb.greaterThanOrEqualTo(line.<Integer>get("quantity"), 10)`. It can test the kind of an entity of an inheritance tree: `product.type()`. `where` returns a new rule: the one it was called on does not change.
+- On an empty set, `count` is 0 and `exists` is false; `sum`, `min`, `max` and `avg` are `null`.
+- A value and a relation cannot share a name (`include declared twice: details`). An `includable` that ends on an attribute (`property("name", "customer.companyName")`) is refused: `an include must be a relation: name`.
+- A value is not a column and loads nothing. The library computes nothing itself: `query.valueSelections(root, cq, cb)` gives the JPA selections and [Execute](/en/execute#add-computed-values) shows the query.
+- A value counts every row of the database: a filter of the Hibernate session (`@Filter`) does not restrict it.
+- In a Spring Data repository, `count` and `exists` are methods of the interface and hide the ones of a static import: write `JpaValueRules.count(…)`, as above.
+
+### Your own value
+
+A value of your own is a `JpaValueRule<T>`: a lambda `(root, context) -> expression` that returns any JPA expression. `context.builder()` is the `CriteriaBuilder` and `context.query()` the query, for a subquery of your own. The lambda needs a variable: written alone in `rule(…)`, Java cannot tell it from a filter rule or a relation of your own.
+
+```java
+JpaValueRule<Order> state = (order, context) -> context.builder().<String>selectCase()
+        .when(context.builder().isNull(order.get("shippedDate")), "open")
+        .otherwise("shipped");
+
+JpaUrlQuery.of(Order.class).includable(rule("state", state))
+```
+
+### The values of a relation
+
+The second form of `includable` takes the name of a relation, as declared in `includable(property(…))`, and the values of each item of it:
+
+```java
+JpaUrlQuery.of(Customer.class)
+        .includable(property("orders"))
+        .includable("orders",
+                rule("details_count", JpaValueRules.count("details")),
+                rule("max_price", JpaValueRules.max("details.unitPrice")))
+```
+
+In the URL the name is the relation and the value: `include=orders,orders.details_count,orders.max_price`. A value of the root and a value of a relation can have the same name.
+
+- The relation is a relation to a list or to a single entity. A relation that is not declared (`values of an undeclared relation: orders`) or that is of your own (`values of a relation of your own: shipped_orders`) is refused when the declaration is built. An entry that is not a value is refused at once (`only values can be declared under a relation: orders`).
+- A value of a relation that is not in the same `include` is validated and ignored, like `fields[customer]` without `include=customer`.
+- An unknown value is a 400 that lists every name: `undeclared parameter: include=orders.nope; allowed: orders, orders.details_count, orders.max_price, shipped_orders`.
+- The values of the items are read by the application in a second query ([Execute](/en/execute#the-values-of-the-items-of-a-relation)): `query.relationValues()` and `query.valueSelections(relation, root, cq, cb)`.
 
 ## Ignore what is not declared
 

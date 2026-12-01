@@ -7,6 +7,8 @@ import jakarta.persistence.TupleElement;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Selection;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,9 @@ class OrderColumnsController {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
-        cq.select(cb.tuple(query.selections(root)))
+        List<Selection<?>> selections = new ArrayList<>(query.selections(root));
+        selections.addAll(query.valueSelections(root, cq, cb));
+        cq.select(cb.tuple(selections))
                 .where(query.where().toPredicate(root, cq, cb))
                 .orderBy(query.orders(root, cb));
         return entityManager.createQuery(cq)

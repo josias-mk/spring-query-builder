@@ -9,6 +9,7 @@ import com.example.northwind.order.Order;
 import com.example.northwind.order.OrderStatus;
 import io.github.mkjosias.querybuilder.jpa.JpaIncludeRule;
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.jpa.JpaValueRules;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,10 +32,16 @@ interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecifi
                         rule("name_length", (root, cb, ascending) -> ascending
                                 ? cb.asc(cb.length(root.get("companyName")))
                                 : cb.desc(cb.length(root.get("companyName")))))
+                .selectable(
+                        property("id"),
+                        property("company_name", "companyName"))
                 .includable(
-                    property("orders"), 
+                    property("orders"),
                     rule("shipped_orders", shippedOrders)
                 )
+                .includable("orders",
+                        rule("details_count", JpaValueRules.count("details")),
+                        rule("max_price", JpaValueRules.max("details.unitPrice")))
                 .defaultSort("company_name")
                 .build();
     }

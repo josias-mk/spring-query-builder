@@ -5,6 +5,7 @@ import io.github.mkjosias.querybuilder.conversion.Conversion;
 import io.github.mkjosias.querybuilder.conversion.DefaultConversion;
 import io.github.mkjosias.querybuilder.entry.CustomIncludeEntry;
 import io.github.mkjosias.querybuilder.entry.CustomSortEntry;
+import io.github.mkjosias.querybuilder.entry.CustomValueEntry;
 import io.github.mkjosias.querybuilder.entry.FilterEntry;
 import io.github.mkjosias.querybuilder.entry.FilterProperty;
 import io.github.mkjosias.querybuilder.entry.IncludeEntry;
@@ -26,6 +27,8 @@ import io.github.mkjosias.querybuilder.request.Parameters;
 import io.github.mkjosias.querybuilder.select.Selected;
 import io.github.mkjosias.querybuilder.select.SelectedRelation;
 import io.github.mkjosias.querybuilder.sort.CustomSort;
+import io.github.mkjosias.querybuilder.value.Computed;
+import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -47,13 +50,18 @@ public final class UrlQuery<T> {
     private final Map<String, Include<T>> includes;
     private final Map<String, String> selects;
     private final Map<String, Map<String, String>> relationSelects;
+    private final Map<String, Computed> values;
+    private final Map<String, Map<String, Computed>> relationValues;
     private final List<String> defaultSort;
     private final Conversion conversion;
     private final boolean ignoreUnknownFilters;
     private final boolean ignoreUnknownSorts;
     private final boolean ignoreUnknownIncludes;
 
-    private UrlQuery(Builder<T> builder, Map<String, Map<String, String>> relationSelects) {
+    private UrlQuery(
+            Builder<T> builder,
+            Map<String, Map<String, String>> relationSelects,
+            Map<String, Map<String, Computed>> relationValues) {
         this.type = builder.type;
         this.filters = new LinkedHashMap<>(builder.filters);
         this.sorts = new LinkedHashMap<>(builder.sorts);
@@ -61,6 +69,8 @@ public final class UrlQuery<T> {
         this.includes = new LinkedHashMap<>(builder.includes);
         this.selects = new LinkedHashMap<>(builder.selects);
         this.relationSelects = relationSelects;
+        this.values = new LinkedHashMap<>(builder.values);
+        this.relationValues = relationValues;
         this.defaultSort = List.copyOf(builder.defaultSort);
         this.conversion = builder.conversion;
         this.ignoreUnknownFilters = builder.ignoreUnknownFilters;
@@ -91,27 +101,87 @@ public final class UrlQuery<T> {
         }
 
         List<Include<T>> included = new ArrayList<>();
+        Map<String, Computed> computed = new LinkedHashMap<>();
+        Map<String, Map<String, Computed>> computedByRelation = new LinkedHashMap<>();
         for (String name : parameters.includes()) {
             Include<T> include = includes.get(name);
-            if (include == null) {
+            if (include != null) {
+                included.add(include);
+            } else if (values.containsKey(name)) {
+                computed.putIfAbsent(name, values.get(name));
+            } else if (!relationValue(name, computedByRelation)) {
                 if (ignoreUnknownIncludes) {
                     continue;
                 }
-                throw new UnknownParameterException("include=" + name, includes.keySet());
+                throw new UnknownParameterException("include=" + name, includeNames());
             }
-            included.add(include);
         }
+        List<ComputedRelation> relationValuesRead = relationValuesOf(computedByRelation, included);
         List<CustomSort> customSorts = new ArrayList<>();
         Sort sort = sortOf(parameters.sorts(), customSorts);
         if (sort.isUnsorted() && customSorts.isEmpty()) {
             sort = sortOf(defaultSort, customSorts);
         }
+        List<Computed> valuesRead = List.copyOf(computed.values());
         if (selects.isEmpty() && relationSelects.isEmpty()) {
-            return new ParsedQuery<>(Optional.ofNullable(condition), sort, included, customSorts, List.of(), List.of());
+            return new ParsedQuery<>(
+                    Optional.ofNullable(condition),
+                    sort,
+                    included,
+                    customSorts,
+                    List.of(),
+                    List.of(),
+                    valuesRead,
+                    relationValuesRead);
         }
         List<SelectedRelation> relations = relationsOf(parameters, included);
         return new ParsedQuery<>(
-                Optional.ofNullable(condition), sort, included, customSorts, fieldsOf(parameters, relations), relations);
+                Optional.ofNullable(condition),
+                sort,
+                included,
+                customSorts,
+                fieldsOf(parameters, relations),
+                relations,
+                valuesRead,
+                relationValuesRead);
+    }
+
+    private boolean relationValue(String name, Map<String, Map<String, Computed>> computedByRelation) {
+        for (Map.Entry<String, Map<String, Computed>> declared : relationValues.entrySet()) {
+            String prefix = declared.getKey() + ".";
+            if (name.startsWith(prefix)) {
+                Computed value = declared.getValue().get(name.substring(prefix.length()));
+                if (value != null) {
+                    computedByRelation
+                            .computeIfAbsent(declared.getKey(), relation -> new LinkedHashMap<>())
+                            .putIfAbsent(value.name(), value);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<ComputedRelation> relationValuesOf(
+            Map<String, Map<String, Computed>> computedByRelation, List<Include<T>> included) {
+        List<ComputedRelation> relations = new ArrayList<>();
+        computedByRelation.forEach((relation, requested) -> {
+            Include<T> include = included.stream()
+                    .filter(candidate -> candidate.name().equals(relation))
+                    .findFirst()
+                    .orElse(null);
+            if (include != null) {
+                relations.add(new ComputedRelation(relation, include.path(), List.copyOf(requested.values())));
+            }
+        });
+        return List.copyOf(relations);
+    }
+
+    private Set<String> includeNames() {
+        Set<String> names = new LinkedHashSet<>(includes.keySet());
+        names.addAll(values.keySet());
+        relationValues.forEach((relation, declared) -> declared.keySet().forEach(name -> names.add(relation + "." + name)));
+        return names;
     }
 
     private List<Selected> fieldsOf(Parameters parameters, List<SelectedRelation> relations) {
@@ -187,6 +257,8 @@ public final class UrlQuery<T> {
         private final Map<String, Include<T>> includes = new LinkedHashMap<>();
         private final Map<String, String> selects = new LinkedHashMap<>();
         private final Map<String, List<Property>> relationSelectEntries = new LinkedHashMap<>();
+        private final Map<String, Computed> values = new LinkedHashMap<>();
+        private final Map<String, List<CustomValueEntry<?>>> relationValueEntries = new LinkedHashMap<>();
         private final List<String> defaultSort = new ArrayList<>();
         private Conversion conversion = new DefaultConversion();
         private boolean ignoreUnknownFilters;
@@ -217,6 +289,19 @@ public final class UrlQuery<T> {
         public final Builder<T> includable(IncludeEntry<? super T>... entries) {
             for (IncludeEntry<? super T> entry : entries) {
                 add(entry);
+            }
+            return this;
+        }
+
+        public final Builder<T> includable(String relation, IncludeEntry<?>... entries) {
+            Objects.requireNonNull(relation, "relation");
+            List<CustomValueEntry<?>> declared = relationValueEntries.computeIfAbsent(relation, name -> new ArrayList<>());
+            for (IncludeEntry<?> entry : entries) {
+                if (entry instanceof CustomValueEntry<?> value) {
+                    declared.add(value);
+                } else {
+                    throw new IllegalArgumentException("only values can be declared under a relation: " + relation);
+                }
             }
             return this;
         }
@@ -274,7 +359,34 @@ public final class UrlQuery<T> {
                     throw new IllegalStateException("default sort is not declared: " + name);
                 }
             }
-            return new UrlQuery<>(this, relationSelects());
+            for (Computed value : values.values()) {
+                value.rule().bind(type);
+            }
+            return new UrlQuery<>(this, relationSelects(), relationValues());
+        }
+
+        private Map<String, Map<String, Computed>> relationValues() {
+            Map<String, Map<String, Computed>> resolved = new LinkedHashMap<>();
+            relationValueEntries.forEach((relation, entries) -> {
+                Include<T> include = includes.get(relation);
+                if (include == null) {
+                    throw new IllegalStateException("values of an undeclared relation: " + relation);
+                }
+                if (include.custom() != null) {
+                    throw new IllegalStateException("values of a relation of your own: " + relation);
+                }
+                Class<?> related = PropertyPaths.resolve(type, include.path()).getLeafType();
+                Map<String, Computed> declared = new LinkedHashMap<>();
+                for (CustomValueEntry<?> entry : entries) {
+                    if (declared.containsKey(entry.name())) {
+                        throw new IllegalStateException("value declared twice: " + relation + "." + entry.name());
+                    }
+                    entry.rule().bind(related);
+                    declared.put(entry.name(), new Computed(entry.name(), entry.rule()));
+                }
+                resolved.put(relation, declared);
+            });
+            return resolved;
         }
 
         private Map<String, Map<String, String>> relationSelects() {
@@ -335,9 +447,19 @@ public final class UrlQuery<T> {
             if (entry instanceof Property property) {
                 addInclude(property.name(), PropertyPaths.resolve(type, property.resolved()));
             } else if (entry instanceof CustomIncludeEntry<?> custom) {
+                ensureFreeName(custom.name());
                 includes.put(custom.name(), new Include<>(custom.name(), "", true, custom.rule()));
+            } else if (entry instanceof CustomValueEntry<?> value) {
+                ensureFreeName(value.name());
+                values.put(value.name(), new Computed(value.name(), value.rule()));
             } else {
                 throw new IllegalArgumentException("unknown include entry: " + entry);
+            }
+        }
+
+        private void ensureFreeName(String name) {
+            if (includes.containsKey(name) || values.containsKey(name)) {
+                throw new IllegalStateException("include declared twice: " + name);
             }
         }
 
@@ -390,6 +512,12 @@ public final class UrlQuery<T> {
         }
 
         private Builder<T> addInclude(String name, PropertyPath path) {
+            if (PropertyPaths.isBasic(path.stream().reduce((first, second) -> second).orElse(path))) {
+                throw new IllegalArgumentException("an include must be a relation: " + name);
+            }
+            if (values.containsKey(name)) {
+                throw new IllegalStateException("include declared twice: " + name);
+            }
             includes.put(name, new Include<>(name, path.toDotPath(), PropertyPaths.crossesAList(path)));
             return this;
         }

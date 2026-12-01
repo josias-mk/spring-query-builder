@@ -63,6 +63,11 @@ public final class JpaUrlQuery<T> {
             return this;
         }
 
+        public final Builder<T> includable(String relation, IncludeEntry<?>... entries) {
+            core.includable(relation, entries);
+            return this;
+        }
+
         @SafeVarargs
         @SuppressWarnings("varargs")
         public final Builder<T> selectable(SelectEntry<? super T>... entries) {

@@ -25,7 +25,11 @@ public final class PropertyPaths {
         if (path.isCollection()) {
             return false;
         }
-        Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(path.getLeafType());
+        return isBasicType(path.getLeafType());
+    }
+
+    public static boolean isBasicType(Class<?> leaf) {
+        Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(leaf);
         return CharSequence.class.isAssignableFrom(type)
                 || Number.class.isAssignableFrom(type)
                 || Boolean.class.equals(type)

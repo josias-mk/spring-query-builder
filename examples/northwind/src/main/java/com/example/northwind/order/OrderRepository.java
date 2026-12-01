@@ -8,6 +8,7 @@ import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
 import static io.github.mkjosias.querybuilder.jpa.JpaRules.spec;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.jpa.JpaValueRules;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -41,7 +42,9 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                 .includable(
                         property("customer"),
                         property("details"),
-                        property("details_product", "details.product"))
+                        property("details_product", "details.product"),
+                        rule("details_count", JpaValueRules.count("details")),
+                        rule("quantity_total", JpaValueRules.sum("details.quantity")))
                 .selectable("customer",
                         property("id"),
                         property("company_name", "companyName"))

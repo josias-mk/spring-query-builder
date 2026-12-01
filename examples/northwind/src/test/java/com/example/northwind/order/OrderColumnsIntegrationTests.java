@@ -151,4 +151,58 @@ class OrderColumnsIntegrationTests extends AbstractApiIntegrationTests {
         assertThat(json.read("$.parameter", String.class)).isEqualTo("fields[details]");
         assertThat(json.read("$.detail", String.class)).isEqualTo("undeclared parameter: fields[details]; allowed: customer");
     }
+
+    @Test
+    void aComputedValueComesNextToTheColumns() throws Exception {
+        List<Map<String, Object>> rows = answer(
+                        200, "/orders/columns", "fields", "id,freight", "include", "details_count,quantity_total", "sort", "freight")
+                .read("$");
+
+        assertThat(rows).hasSize(12);
+        assertThat(rows).allSatisfy(row -> assertThat(row.keySet())
+                .contains("id", "details_count", "quantity_total")
+                .isSubsetOf("id", "freight", "details_count", "quantity_total"));
+    }
+
+    @Test
+    void theValuesOfTheFirstOrdersAreTheOnesOfTheirLines() throws Exception {
+        List<Map<String, Object>> rows = answer(
+                        200, "/orders/columns", "fields", "id", "include", "details_count,quantity_total", "sort", "order_date")
+                .read("$");
+
+        assertThat(rows.get(0)).containsEntry("id", 1).containsEntry("details_count", 2).containsEntry("quantity_total", 14);
+        assertThat(rows.get(1)).containsEntry("id", 2).containsEntry("details_count", 3).containsEntry("quantity_total", 31);
+        assertThat(rows.get(2)).containsEntry("id", 3).containsEntry("details_count", 1).containsEntry("quantity_total", 5);
+    }
+
+    @Test
+    void theValuesFollowTheFiltersAndThePage() throws Exception {
+        List<Map<String, Object>> rows = answer(
+                        200, "/orders/columns", "fields", "id", "include", "details_count", "filter[status]", "SHIPPED",
+                        "sort", "-order_date", "paginate", "3")
+                .read("$");
+
+        List<Integer> ids = answer(200, "/orders", "filter[status]", "SHIPPED", "sort", "-order_date", "paginate", "3")
+                .read("$.content[*].id");
+        assertThat(rows).hasSize(3);
+        assertThat(rows).extracting(row -> row.get("id")).isEqualTo(ids);
+        assertThat(rows).allSatisfy(row -> assertThat(row).containsKey("details_count"));
+    }
+
+    @Test
+    void aValueAskedWithoutItsRelationLoadsNoRelation() throws Exception {
+        List<Map<String, Object>> rows = answer(200, "/orders/columns", "fields", "id", "include", "details_count").read("$");
+
+        assertThat(rows).allSatisfy(row -> assertThat(row.keySet()).containsExactly("id", "details_count"));
+    }
+
+    @Test
+    void anUnknownIncludeIsRefusedWith400AndTheValuesAreInTheNamesThatAreAllowed() throws Exception {
+        DocumentContext json = answer(400, "/orders/columns", "fields", "id", "include", "details_total");
+
+        assertThat(json.read("$.parameter", String.class)).isEqualTo("include=details_total");
+        assertThat(json.read("$.detail", String.class))
+                .isEqualTo("undeclared parameter: include=details_total; allowed: customer, details, details_count, "
+                        + "details_product, quantity_total");
+    }
 }

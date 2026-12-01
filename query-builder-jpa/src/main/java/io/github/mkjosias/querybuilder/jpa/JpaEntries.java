@@ -3,6 +3,7 @@ package io.github.mkjosias.querybuilder.jpa;
 import io.github.mkjosias.querybuilder.condition.Native;
 import io.github.mkjosias.querybuilder.entry.CustomIncludeEntry;
 import io.github.mkjosias.querybuilder.entry.CustomSortEntry;
+import io.github.mkjosias.querybuilder.entry.CustomValueEntry;
 import io.github.mkjosias.querybuilder.entry.Entries;
 import io.github.mkjosias.querybuilder.entry.FilterEntry;
 import io.github.mkjosias.querybuilder.entry.IncludeEntry;
@@ -43,5 +44,10 @@ public final class JpaEntries {
     @SuppressWarnings("overloads")
     public static <E> IncludeEntry<E> rule(String name, JpaIncludeRule<E> rule) {
         return new CustomIncludeEntry<>(name, rule);
+    }
+
+    @SuppressWarnings("overloads")
+    public static <E> IncludeEntry<E> rule(String name, JpaValueRule<E> rule) {
+        return new CustomValueEntry<>(name, rule);
     }
 }

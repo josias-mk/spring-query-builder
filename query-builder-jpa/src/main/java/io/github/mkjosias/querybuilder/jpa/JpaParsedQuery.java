@@ -6,7 +6,10 @@ import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.select.Selected;
 import io.github.mkjosias.querybuilder.select.SelectedRelation;
 import io.github.mkjosias.querybuilder.sort.CustomSort;
+import io.github.mkjosias.querybuilder.value.Computed;
+import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Fetch;
 import jakarta.persistence.criteria.FetchParent;
 import jakarta.persistence.criteria.From;
@@ -95,6 +98,36 @@ public final class JpaParsedQuery<T> {
             for (Selected field : relation.fields()) {
                 selections.add(from.get(field.path()).alias(relation.relation() + "." + field.name()));
             }
+        }
+        return selections;
+    }
+
+    public List<Computed> values() {
+        return parsed.values();
+    }
+
+    public List<ComputedRelation> relationValues() {
+        return parsed.relationValues();
+    }
+
+    public List<Selection<?>> valueSelections(Root<T> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        return valueSelections(parsed.values(), root, query, cb);
+    }
+
+    public <E> List<Selection<?>> valueSelections(
+            ComputedRelation relation, Root<E> child, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        return valueSelections(relation.values(), child, query, cb);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E> List<Selection<?>> valueSelections(
+            List<Computed> values, Root<E> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        List<Selection<?>> selections = new ArrayList<>();
+        for (Computed computed : values) {
+            if (!(computed.rule() instanceof JpaValueRule<?> rule)) {
+                throw new IllegalStateException("not a JPA value rule: " + computed.name());
+            }
+            selections.add(((JpaValueRule<E>) rule).value(root, new JpaValueContext(query, cb)).alias(computed.name()));
         }
         return selections;
     }
