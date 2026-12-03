@@ -1,12 +1,16 @@
 package io.github.mkjosias.querybuilder.jpa;
 
 import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.condition.And;
+import io.github.mkjosias.querybuilder.condition.Condition;
+import io.github.mkjosias.querybuilder.condition.Native;
 import io.github.mkjosias.querybuilder.computed.Computed;
 import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.include.Include;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.select.Selected;
 import io.github.mkjosias.querybuilder.select.SelectedRelation;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Fetch;
@@ -18,6 +22,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Selection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.query.QueryUtils;
@@ -56,6 +61,22 @@ public final class JpaParsedQuery<T> {
             return null;
         };
         return filters.and(fetches);
+    }
+
+    public <R> R withHibernateFilters(EntityManager entityManager, Supplier<R> reading) {
+        List<HibernateFilterRequest<?>> requests = new ArrayList<>();
+        parsed.condition().ifPresent(condition -> collect(condition, requests));
+        return requests.isEmpty() ? reading.get() : HibernateFilters.run(requests, entityManager, reading);
+    }
+
+    private static void collect(Condition<?> condition, List<HibernateFilterRequest<?>> requests) {
+        if (condition instanceof And<?> and) {
+            collect(and.left(), requests);
+            collect(and.right(), requests);
+        } else if (condition instanceof Native<?> nativeCondition
+                && nativeCondition.payload() instanceof HibernateFilterRequest<?> request) {
+            requests.add(request);
+        }
     }
 
     @SuppressWarnings("unchecked")

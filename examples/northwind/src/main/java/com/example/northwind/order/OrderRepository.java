@@ -5,6 +5,7 @@ import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.hibernateFilter;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
@@ -27,7 +28,8 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         bind("customer", "customer.id").separator(";"),
                         anyMatch("search", contains("customer.companyName"), contains("employee.lastName")),
                         custom("place", new PlaceFilter()),
-                        custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)))
+                        custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)),
+                        hibernateFilter("min_freight", "minFreight"))
                 .sortable(
                         bind("freight"),
                         bind("order_date"),

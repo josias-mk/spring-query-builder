@@ -4,6 +4,7 @@ dependencies {
     api(project(":query-builder-core"))
     api("org.springframework.data:spring-data-jpa")
     api("jakarta.persistence:jakarta.persistence-api")
+    compileOnly("org.hibernate.orm:hibernate-core")
 
     testImplementation(project(":examples:northwind"))
     testImplementation("org.hibernate.orm:hibernate-core")

@@ -3,8 +3,10 @@ package io.github.mkjosias.querybuilder.jpa.utils;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Transient;
+import org.hibernate.annotations.FilterDef;
 
 @Entity
+@FilterDef(name = "withoutParameter", defaultCondition = "1 = 1")
 public class UnmappedFields {
 
     @Id

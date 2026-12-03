@@ -47,11 +47,13 @@ public class NorthwindApplication {}
 package com.example.northwind.order;
 
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
+import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -60,24 +62,29 @@ import org.springframework.web.bind.annotation.RestController;
 class OrderController {
 
     private final OrderRepository orders;
+    private final EntityManager entityManager;
 
-    OrderController(OrderRepository orders) {
+    OrderController(OrderRepository orders, EntityManager entityManager) {
         this.orders = orders;
+        this.entityManager = entityManager;
     }
 
+    @Transactional(readOnly = true)
     @GetMapping("/orders")
     Page<OrderResponse> index(JpaParsedQuery<Order> query, Pageable pageable) {
         PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), query.sort());
-        return orders.findAll(query.where(), pageRequest).map(OrderResponse::from);
+        return query.withHibernateFilters(
+                entityManager, () -> orders.findAll(query.where(), pageRequest).map(OrderResponse::from));
     }
 
+    @Transactional(readOnly = true)
     @GetMapping("/orders/{id}")
     ResponseEntity<OrderResponse> show(@PathVariable int id, JpaParsedQuery<Order> query) {
         Specification<Order> thisOne = (order, criteria, cb) -> cb.equal(order.get("id"), id);
-        return orders.findOne(query.where().and(thisOne))
+        return query.withHibernateFilters(entityManager, () -> orders.findOne(query.where().and(thisOne))
                 .map(OrderResponse::from)
                 .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseGet(() -> ResponseEntity.notFound().build()));
     }
 }
 ```
@@ -205,8 +212,9 @@ package com.example.northwind.order;
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.hibernateFilter;
 import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
@@ -229,7 +237,8 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         bind("customer", "customer.id").separator(";"),
                         anyMatch("search", contains("customer.companyName"), contains("employee.lastName")),
                         custom("place", new PlaceFilter()),
-                        custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)))
+                        custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)),
+                        hibernateFilter("min_freight", "minFreight"))
                 .sortable(
                         bind("freight"),
                         bind("order_date"),
@@ -296,6 +305,7 @@ Les entités (`Order`, `OrderDetail`, `Customer`, …) sont des classes JPA ordi
 | `/orders?filter[search]=ha` | `ha` dans le nom de la société ou dans le nom de famille de l'employé : les commandes 5, 6, 8, 10 et 11 |
 | `/orders?filter[place]=France:Lyon` | les commandes 7, 8 et 9 (le filtre à soi) |
 | `/orders?filter[shipped]=1` | les commandes expédiées : `1` se lit `true`, et `false` donne les autres |
+| `/orders?filter[min_freight]=20` | les commandes avec un fret d'au moins 20, par le filtre Hibernate de l'entité |
 | `/orders?filter[debtor]=57` | 400, filtre inconnu |
 | `/orders?filter[freight][lt]=5` | 400, comparaison non déclarée pour le port |
 | `/orders?include=media` | 400, relation non déclarée |

@@ -137,6 +137,43 @@ final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
 - Une `IllegalArgumentException` levée par `convert` ou `validate` est un 422 avec son message ; une autre exception de la conversion est un 422 `unreadable value: …`.
 - Un filtre à toi n'accepte que la forme égalité : `filter[place][gt]=…` est un 400.
 
+### Un filtre Hibernate de l'entité
+
+Quand l'entité porte déjà un `@Filter` Hibernate, `hibernateFilter(nom, nomDuFiltre)` permet à l'URL de l'allumer, avec la valeur de l'URL. Aucune condition ni conversion à écrire : les deux sont sur l'entité.
+
+```java
+@FilterDef(name = "minFreight", parameters = @ParamDef(name = "min", type = BigDecimal.class))
+@Filter(name = "minFreight", condition = "freight >= :min")
+public class Order {
+```
+
+```java
+.filterable(hibernateFilter("min_freight", "minFreight"))
+```
+
+Un filtre Hibernate appartient à la session, pas à une requête. L'application exécute sa lecture dans `query.withHibernateFilters(…)`, dans une transaction : la bibliothèque allume le filtre, exécute la lecture, puis l'éteint, même si la lecture échoue.
+
+```java
+@Transactional(readOnly = true)
+@GetMapping("/orders")
+Page<OrderResponse> index(JpaParsedQuery<Order> query, Pageable pageable) {
+    PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), query.sort());
+    return query.withHibernateFilters(
+            entityManager, () -> orders.findAll(query.where(), page).map(OrderResponse::from));
+}
+```
+
+`filter[min_freight]=20` garde les commandes avec un fret d'au moins 20 ; la requête suivante n'est pas filtrée.
+
+- **Tout ce qui est lu à l'intérieur est filtré**, pas seulement la liste principale : le total de la page, les relations chargées, une seconde requête. Construis la réponse à l'intérieur, comme ci-dessus.
+- **Une requête écrite avec l'API Criteria** appelle `query.where().toPredicate(…)` : cet appel va lui aussi à l'intérieur.
+- **Rien ne reste non filtré en silence.** Utiliser `where()` hors de `withHibernateFilters`, ou sans transaction, est une `IllegalStateException`. Hibernate ignore un filtre allumé hors transaction, d'où cette exigence.
+- La valeur est convertie vers le type du paramètre du filtre. Une valeur qui ne se convertit pas est un 422 sur `filter.min_freight`, levé au début de la lecture.
+- Le filtre Hibernate doit avoir exactement un paramètre. Un filtre que l'application a déjà allumé n'est jamais modifié par l'URL : c'est une `IllegalStateException`.
+- Seule la forme égalité existe : `filter[min_freight][gt]=20` est un 400. Sans le paramètre, ou avec une valeur vide, rien n'est allumé et aucune transaction n'est nécessaire.
+- Une liste chargée avec une page, quand sa collection porte un `@Filter`, est refusée par Hibernate (`UnsupportedOperationException`).
+- Le module JPA n'apporte pas Hibernate : une application qui déclare `hibernateFilter` l'a déjà.
+
 ## Les valeurs
 
 - Plusieurs valeurs : `filter[status]=SHIPPED,NEW`, ou le paramètre répété (`filter[status]=SHIPPED&filter[status]=NEW`), ou `filter[status][]=SHIPPED&filter[status][]=NEW`.

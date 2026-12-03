@@ -137,6 +137,43 @@ final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
 - An `IllegalArgumentException` thrown by `convert` or `validate` is a 422 with its message; another exception of the conversion is a 422 `unreadable value: …`.
 - A filter of your own only accepts the equality form: `filter[place][gt]=…` is a 400.
 
+### A Hibernate filter of the entity
+
+When the entity already carries a Hibernate `@Filter`, `hibernateFilter(name, filterName)` lets the URL turn it on, with the value of the URL. No condition and no conversion to write: both are on the entity.
+
+```java
+@FilterDef(name = "minFreight", parameters = @ParamDef(name = "min", type = BigDecimal.class))
+@Filter(name = "minFreight", condition = "freight >= :min")
+public class Order {
+```
+
+```java
+.filterable(hibernateFilter("min_freight", "minFreight"))
+```
+
+A Hibernate filter belongs to the session, not to one query. The application runs its reading inside `query.withHibernateFilters(…)`, in a transaction: the library turns the filter on, runs the reading, and turns it off, even when the reading fails.
+
+```java
+@Transactional(readOnly = true)
+@GetMapping("/orders")
+Page<OrderResponse> index(JpaParsedQuery<Order> query, Pageable pageable) {
+    PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), query.sort());
+    return query.withHibernateFilters(
+            entityManager, () -> orders.findAll(query.where(), page).map(OrderResponse::from));
+}
+```
+
+`filter[min_freight]=20` keeps the orders with a freight of 20 or more; the next request is not filtered.
+
+- **Everything read inside is filtered**, not only the main list: the total of the page, the loaded relations, a second query. Map the answer inside, as above.
+- **A query built with the Criteria API** calls `query.where().toPredicate(…)`: that call goes inside too.
+- **Nothing is left unfiltered silently.** Using `where()` outside `withHibernateFilters`, or without a transaction, is an `IllegalStateException`. Hibernate ignores a filter turned on outside a transaction, which is why the library requires one.
+- The value is converted to the type of the parameter of the filter. A value that does not convert is a 422 on `filter.min_freight`, raised when the reading starts.
+- The Hibernate filter must have exactly one parameter. A filter the application has already turned on is never changed by the URL: it is an `IllegalStateException`.
+- Only the equality form exists: `filter[min_freight][gt]=20` is a 400. Without the parameter, or with an empty value, nothing is turned on and no transaction is needed.
+- A list loaded with a page while its collection carries a `@Filter` is refused by Hibernate (`UnsupportedOperationException`).
+- The JPA module does not bring Hibernate: an application that declares `hibernateFilter` already has it.
+
 ## Values
 
 - Several values: `filter[status]=SHIPPED,NEW`, or the parameter repeated (`filter[status]=SHIPPED&filter[status]=NEW`), or `filter[status][]=SHIPPED&filter[status][]=NEW`.

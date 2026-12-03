@@ -1,6 +1,8 @@
 package io.github.mkjosias.querybuilder.jpa;
 
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.condition.Native;
+import io.github.mkjosias.querybuilder.declaration.CustomFilter;
 import io.github.mkjosias.querybuilder.computed.DeclaredPath;
 import io.github.mkjosias.querybuilder.conversion.Conversion;
 import io.github.mkjosias.querybuilder.declaration.Binding;
@@ -18,6 +20,7 @@ import jakarta.persistence.metamodel.Metamodel;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.data.core.PropertyPath;
 
 public final class JpaUrlQuery<T> {
@@ -70,6 +73,12 @@ public final class JpaUrlQuery<T> {
     @SuppressWarnings("overloads")
     public static <E> Includable<E> custom(String name, JpaIncludeQuery<E> query) {
         return new CustomInclude<>(name, query);
+    }
+
+    public static <E> Filterable<E> hibernateFilter(String name, String hibernateFilter) {
+        Objects.requireNonNull(hibernateFilter, "hibernateFilter");
+        return CustomFilter.of(
+                name, (raw, conversion) -> new Native<E>(new HibernateFilterRequest<E>(name, hibernateFilter, raw, conversion)));
     }
 
     public static <T> Builder<T> of(Class<T> type) {

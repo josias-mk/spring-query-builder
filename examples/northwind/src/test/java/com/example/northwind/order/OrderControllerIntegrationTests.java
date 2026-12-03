@@ -89,6 +89,19 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
+    void aHibernateFilterOfTheEntityIsDrivenByTheUrlAndStopsWithTheRequest() throws Exception {
+        assertThat(ids(answer(200, "/orders", "filter[min_freight]", "20")))
+                .containsExactlyInAnyOrder(1, 2, 5, 7, 8, 10, 12);
+        assertThat(ids(answer(200, "/orders"))).hasSize(12);
+        assertThat(answer(422, "/orders", "filter[min_freight]", "much").read("$.parameter", String.class))
+                .isEqualTo("filter.min_freight");
+        answer(404, "/orders/3", "filter[min_freight]", "20");
+        assertThat(answer(200, "/orders/columns", "fields", "id", "filter[min_freight]", "60", "sort", "freight")
+                        .<List<Integer>>read("$[*].id"))
+                .containsExactly(2, 12, 5);
+    }
+
+    @Test
     void aQueryOfTheApplicationIsAFilter() throws Exception {
         assertThat(ids(answer(200, "/orders", "filter[place]", "France:Lyon"))).containsExactlyInAnyOrder(7, 8, 9);
         assertThat(answer(422, "/orders", "filter[place]", "Lyon").read("$.parameter", String.class)).isEqualTo("filter.place");
@@ -115,7 +128,7 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
         assertThat(json.read("$.parameter", String.class)).isEqualTo("filter[debtor]");
         assertThat(json.read("$.status", Integer.class)).isEqualTo(400);
         assertThat(json.read("$.detail", String.class)).isEqualTo(
-                "undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, order_date, place, search, shipped, shipped_date, status");
+                "undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, min_freight, order_date, place, search, shipped, shipped_date, status");
     }
 
     @Test

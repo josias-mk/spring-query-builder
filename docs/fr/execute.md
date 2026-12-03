@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -61,11 +62,16 @@ class OrderColumnsController {
         this.entityManager = entityManager;
     }
 
+    @Transactional(readOnly = true)
     @GetMapping("/orders/columns")
     List<Map<String, Object>> columns(JpaParsedQuery<Order> query, Pageable pageable) {
         if (query.fields().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fields is required");
         }
+        return query.withHibernateFilters(entityManager, () -> read(query, pageable));
+    }
+
+    private List<Map<String, Object>> read(JpaParsedQuery<Order> query, Pageable pageable) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
