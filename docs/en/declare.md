@@ -140,7 +140,7 @@ final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
 ## Values
 
 - Several values: `filter[status]=SHIPPED,NEW`, or the parameter repeated (`filter[status]=SHIPPED&filter[status]=NEW`), or `filter[status][]=SHIPPED&filter[status][]=NEW`.
-- The separator is a comma. `separator(";")` gives a field its own separator, so a value may contain a comma.
+- The separator is a comma. `separator(";")` gives a field its own separator, so a value may contain a comma. `noSeparator()` keeps the value whole: with it, `filter[customer]=ALFKI,BONAP` looks for one customer named `ALFKI,BONAP`. An empty separator, `separator("")`, is refused when the declaration is built.
 - An empty value (`filter[status]=`) is ignored. A comparison that does not split (`gt`, a filter of your own…) keeps the last value of a repeated parameter. `contains`, `starts` and `ends` take several values: a row matches if any of them matches (`filter[city][contains]=ar,on`).
 - A value is converted to the type of the field: `String`, `Integer`, `Long`, `Short`, `Byte`, `Double`, `Float`, `BigDecimal`, `BigInteger`, `Boolean` (`true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, whatever the case), `Character`, `UUID`, an enum (by name), and the ISO 8601 dates and times (`LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant`). A value that does not convert is a 422. Another type needs a `Conversion` given to the declaration with `.conversion(…)`.
 

@@ -25,6 +25,10 @@ public record FilterBinding(Binding property, List<FilterOption> options, Operat
         return with(FilterOption.separator(separator));
     }
 
+    public FilterBinding noSeparator() {
+        return with(FilterOption.noSeparator());
+    }
+
     public FilterBinding compare(Operator operator) {
         return new FilterBinding(property, options, Objects.requireNonNull(operator, "operator"));
     }

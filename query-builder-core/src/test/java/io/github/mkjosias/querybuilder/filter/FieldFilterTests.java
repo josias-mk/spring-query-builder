@@ -43,6 +43,22 @@ class FieldFilterTests {
     }
 
     @Test
+    void noSeparatorKeepsTheValueWhole() {
+        UrlQuery<Order> query = UrlQuery.of(Order.class).filterable(bind("customer", "customer.id").noSeparator()).build();
+
+        ParsedQuery<Order> parsed = query.read(Parameters.of(Map.of("filter[customer]", List.of("ALFKI,BONAP"))));
+
+        assertThat(parsed.condition()).contains(new Comparison<Order>("customer.id", Operator.IS, List.of("ALFKI,BONAP")));
+    }
+
+    @Test
+    void anEmptySeparatorIsRefusedWhenDeclared() {
+        assertThatThrownBy(() -> bind("customer", "customer.id").separator(""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a separator cannot be empty: use noSeparator()");
+    }
+
+    @Test
     void thePropertyIsDerivedFromTheName() {
         assertThat(read("filter[order_date]", "2026-07-01").condition())
                 .contains(new Comparison<Order>("orderDate", Operator.IS, List.of(LocalDate.of(2026, 7, 1))));

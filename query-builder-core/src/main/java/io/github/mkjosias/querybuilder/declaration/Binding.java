@@ -25,6 +25,10 @@ public record Binding(String name, String path)
         return new FilterBinding(this, List.of(FilterOption.separator(separator)), null);
     }
 
+    public FilterBinding noSeparator() {
+        return new FilterBinding(this, List.of(FilterOption.noSeparator()), null);
+    }
+
     public FilterBinding compare(Operator operator) {
         return new FilterBinding(this, List.of(), Objects.requireNonNull(operator, "operator"));
     }

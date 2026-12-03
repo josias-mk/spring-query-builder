@@ -140,7 +140,7 @@ final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
 ## Les valeurs
 
 - Plusieurs valeurs : `filter[status]=SHIPPED,NEW`, ou le paramètre répété (`filter[status]=SHIPPED&filter[status]=NEW`), ou `filter[status][]=SHIPPED&filter[status][]=NEW`.
-- Le séparateur est la virgule. `separator(";")` donne à un champ son propre séparateur : une valeur peut alors contenir une virgule.
+- Le séparateur est la virgule. `separator(";")` donne à un champ son propre séparateur : une valeur peut alors contenir une virgule. `noSeparator()` garde la valeur entière : avec lui, `filter[customer]=ALFKI,BONAP` cherche un seul client nommé `ALFKI,BONAP`. Un séparateur vide, `separator("")`, est refusé à la construction de la déclaration.
 - Une valeur vide (`filter[status]=`) est ignorée. Une comparaison qui ne découpe pas (`gt`, un filtre à toi…) garde la dernière valeur d'un paramètre répété. `contains`, `starts` et `ends` acceptent plusieurs valeurs : une ligne correspond si l'une d'elles correspond (`filter[city][contains]=ar,on`).
 - Une valeur est convertie vers le type du champ : `String`, `Integer`, `Long`, `Short`, `Byte`, `Double`, `Float`, `BigDecimal`, `BigInteger`, `Boolean` (`true`, `1`, `yes`, `on` et `false`, `0`, `no`, `off`, sans tenir compte de la casse), `Character`, `UUID`, une énumération (par son nom), et les dates et heures ISO 8601 (`LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime`, `Instant`). Une valeur qui ne se convertit pas donne un 422. Un autre type demande une `Conversion` donnée à la déclaration par `.conversion(…)`.
 
