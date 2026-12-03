@@ -1,8 +1,8 @@
 package io.github.mkjosias.querybuilder;
 
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.UrlQuery.custom;
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
-import static io.github.mkjosias.querybuilder.entry.Entries.rule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,16 +20,16 @@ class UnknownParameterMessageTests {
 
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .filterable(
-                    property("order_date"),
-                    property("freight").operators(GREATER_THAN),
-                    property("city", "customer.address.city"),
-                    rule("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
+                    bind("order_date"),
+                    bind("freight").operators(GREATER_THAN),
+                    bind("city", "customer.address.city"),
+                    custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
             .sortable(
-                    property("order_date"),
-                    property("freight"))
+                    bind("order_date"),
+                    bind("freight"))
             .includable(
-                    property("customer"),
-                    property("details"))
+                    bind("customer"),
+                    bind("details"))
             .build();
 
     private static void refused(String key, String value, String parameter, String message) {
@@ -66,7 +66,7 @@ class UnknownParameterMessageTests {
     }
 
     @Test
-    void aRuleAcceptsNoComparisonInBrackets() {
+    void aQueryAcceptsNoComparisonInBrackets() {
         refused("filter[shipped][gt]", "1", "filter[shipped][gt]",
                 "undeclared parameter: filter[shipped][gt]; allowed: none");
     }

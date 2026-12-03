@@ -1,9 +1,9 @@
 package io.github.mkjosias.querybuilder.filter;
 
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.UrlQuery.custom;
 import static io.github.mkjosias.querybuilder.condition.Operator.CONTAINS;
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
-import static io.github.mkjosias.querybuilder.entry.Entries.rule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -28,10 +28,10 @@ class FieldFilterTests {
 
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .filterable(
-                    property("order_date"),
-                    property("freight").operators(GREATER_THAN),
-                    property("city", "customer.address.city"),
-                    property("customer", "customer.id"))
+                    bind("order_date"),
+                    bind("freight").operators(GREATER_THAN),
+                    bind("city", "customer.address.city"),
+                    bind("customer", "customer.id"))
             .build();
 
     private static ParsedQuery<Order> read(String... keysAndValues) {
@@ -134,21 +134,21 @@ class FieldFilterTests {
 
     @Test
     void anOperatorOutsideTheTypeIsRefusedWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(property("freight").operators(CONTAINS)))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("freight").operators(CONTAINS)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("contains");
     }
 
     @Test
     void aTextPathIsCheckedAgainstTheEntityWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(property("city", "customer.adress.city")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("city", "customer.adress.city")))
                 .isInstanceOf(PropertyReferenceException.class)
                 .hasMessageContaining("address");
     }
 
     @Test
     void aFilterDeclaredTwiceIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(property("freight")).filterable(property("freight")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("freight")).filterable(bind("freight")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -160,9 +160,9 @@ class FieldFilterTests {
     }
 
     @Test
-    void aConversionErrorInsideARuleIsRefusedWith422() {
+    void aConversionErrorInsideAQueryIsRefusedWith422() {
         UrlQuery<Order> withRule = UrlQuery.of(Order.class)
-                .filterable(rule("ordered_from", (raw, conversion) -> new Comparison<Order>(
+                .filterable(custom("ordered_from", (raw, conversion) -> new Comparison<Order>(
                         "orderDate", Operator.AT_LEAST, List.of(conversion.convert(raw, LocalDate.class)))))
                 .build();
 
@@ -174,9 +174,9 @@ class FieldFilterTests {
     }
 
     @Test
-    void aRuleAcceptsOnlyTheEqualityForm() {
+    void aQueryAcceptsOnlyTheEqualityForm() {
         UrlQuery<Order> withRule = UrlQuery.of(Order.class)
-                .filterable(rule("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
+                .filterable(custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
                 .build();
 
         assertThatThrownBy(() -> withRule.read(Parameters.of(Map.of("filter[shipped][gt]", List.of("1")))))

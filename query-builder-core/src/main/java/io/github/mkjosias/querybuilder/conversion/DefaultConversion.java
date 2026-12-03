@@ -61,11 +61,14 @@ public final class DefaultConversion implements Conversion {
     }
 
     private static Boolean bool(String raw) {
-        if (raw.equals("true")) {
-            return Boolean.TRUE;
-        }
-        if (raw.equals("false")) {
-            return Boolean.FALSE;
+        switch (raw.toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "1", "yes", "on" -> {
+                return Boolean.TRUE;
+            }
+            case "false", "0", "no", "off" -> {
+                return Boolean.FALSE;
+            }
+            default -> {}
         }
         throw new IllegalArgumentException("unreadable value: " + raw);
     }

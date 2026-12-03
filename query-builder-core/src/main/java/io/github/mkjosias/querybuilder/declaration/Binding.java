@@ -1,0 +1,31 @@
+package io.github.mkjosias.querybuilder.declaration;
+
+import io.github.mkjosias.querybuilder.condition.Operator;
+import io.github.mkjosias.querybuilder.filter.FilterOption;
+import io.github.mkjosias.querybuilder.filter.Names;
+import java.util.List;
+import java.util.Objects;
+
+public record Binding(String name, String path)
+        implements Filterable<Object>, Sortable<Object>, Includable<Object>, Selectable<Object> {
+
+    public Binding {
+        Objects.requireNonNull(name, "name");
+    }
+
+    public String resolved() {
+        return path == null ? Names.property(name) : path;
+    }
+
+    public FilterBinding operators(Operator... operators) {
+        return new FilterBinding(this, List.of(FilterOption.operators(operators)), null);
+    }
+
+    public FilterBinding separator(String separator) {
+        return new FilterBinding(this, List.of(FilterOption.separator(separator)), null);
+    }
+
+    public FilterBinding compare(Operator operator) {
+        return new FilterBinding(this, List.of(), Objects.requireNonNull(operator, "operator"));
+    }
+}

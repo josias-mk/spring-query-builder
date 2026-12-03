@@ -1,6 +1,6 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -15,20 +15,20 @@ import org.junit.jupiter.api.Test;
 class IgnoreUnknownTests extends IntegrationTestBase {
 
     private static final JpaUrlQuery<Order> STRICT = JpaUrlQuery.of(Order.class)
-            .filterable(property("status"))
+            .filterable(bind("status"))
             .sortable(
-                    property("order_date"),
-                    property("freight"))
-            .includable(property("customer"))
+                    bind("order_date"),
+                    bind("freight"))
+            .includable(bind("customer"))
             .defaultSort("-order_date")
             .build();
 
     private static final JpaUrlQuery<Order> TOLERANT = JpaUrlQuery.of(Order.class)
-            .filterable(property("status"))
+            .filterable(bind("status"))
             .sortable(
-                    property("order_date"),
-                    property("freight"))
-            .includable(property("customer"))
+                    bind("order_date"),
+                    bind("freight"))
+            .includable(bind("customer"))
             .defaultSort("-order_date")
             .ignoreUnknownFilters()
             .ignoreUnknownSorts()

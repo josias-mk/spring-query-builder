@@ -1,7 +1,7 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -26,35 +26,35 @@ class SelectableTests extends IntegrationTestBase {
 
     private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
             .selectable(
-                    property("id"),
-                    property("freight"),
-                    property("status"),
-                    property("order_date"),
-                    property("shipped_date"),
-                    property("tracking", "trackingId"),
-                    property("confirmed_at"))
+                    bind("id"),
+                    bind("freight"),
+                    bind("status"),
+                    bind("order_date"),
+                    bind("shipped_date"),
+                    bind("tracking", "trackingId"),
+                    bind("confirmed_at"))
             .filterable(
-                    property("status"),
-                    property("country", "customer.address.country"))
+                    bind("status"),
+                    bind("country", "customer.address.country"))
             .sortable(
-                    property("id"),
-                    property("freight"),
-                    property("company", "customer.companyName"),
-                    rule("by_id_desc", (root, cb, ascending) -> ascending
+                    bind("id"),
+                    bind("freight"),
+                    bind("company", "customer.companyName"),
+                    custom("by_id_desc", (root, cb, ascending) -> ascending
                             ? cb.desc(root.get("id"))
                             : cb.asc(root.get("id"))))
             .includable(
-                    property("customer"),
-                    property("details"),
-                    property("employee"),
-                    property("manager", "employee.manager"))
+                    bind("customer"),
+                    bind("details"),
+                    bind("employee"),
+                    bind("manager", "employee.manager"))
             .selectable("customer",
-                    property("id"),
-                    property("company_name", "companyName"))
+                    bind("id"),
+                    bind("company_name", "companyName"))
             .selectable("employee",
-                    property("last_name"),
-                    property("first_name"))
-            .selectable("manager", property("last_name"))
+                    bind("last_name"),
+                    bind("first_name"))
+            .selectable("manager", bind("last_name"))
             .build();
 
     private List<Tuple> rows(String fields, int first, int max, String... others) {

@@ -44,7 +44,7 @@ class ValidationTests {
     }
 
     @Test
-    void aRuleOfACallbackIsRefusedWith422() {
+    void aQueryOfACallbackIsRefusedWith422() {
         assertThatThrownBy(() -> read("filter[place]", "Lyon"))
                 .isInstanceOfSatisfying(InvalidFilterValueException.class, e -> assertThat(e.parameter()).isEqualTo("filter.place"));
     }

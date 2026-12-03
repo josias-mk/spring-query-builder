@@ -1,8 +1,8 @@
 # Another database
 
-The declaration (filters, conditions, sorts, relations) does not depend on any database. Only the entry class changes.
+The declaration (filters, conditions, sorts, relations) does not depend on any database. Only the class you start from changes.
 
-| Database | Module | Entry | `where()` returns | Run by |
+| Database | Module | Starting class | `where()` returns | Run by |
 |---|---|---|---|---|
 | JPA (PostgreSQL…) | `query-builder-jpa` | `JpaUrlQuery.of(…)` | `Specification` | `findAll(spec, pageable)` |
 | MongoDB | `query-builder-mongodb` (not built) | `MongoUrlQuery.of(…)` | `Query` | `mongoTemplate.find(query.with(pageable), …)` |

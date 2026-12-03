@@ -82,26 +82,39 @@ class OrderController {
 }
 ```
 
-`PlaceRule.java`: a filter of its own, written with a Spring Data `Specification`. `filter[place]=France:Lyon` is the orders of the customers of a city.
+`PlaceFilter.java`: a filter of its own, written as a class: it converts `France:Lyon` to a `Place`, checks it, and returns a Spring Data `Specification`. `filter[place]=France:Lyon` is the orders of the customers of a city; `filter[place]=Lyon` is a 422 with the message of the class.
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
-import io.github.mkjosias.querybuilder.jpa.JpaFilterRule;
+import io.github.mkjosias.querybuilder.jpa.JpaFilterQuery;
 import org.springframework.data.jpa.domain.Specification;
 
-final class PlaceRule implements JpaFilterRule<Order> {
+final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
+
+    record Place(String country, String city) {}
 
     @Override
-    public Specification<Order> specification(String raw) {
+    public Place convert(String raw) {
         String[] parts = raw.split(":", 2);
         if (parts.length != 2) {
-            throw new InvalidFilterValueException("place", "expected country:city, for example France:Lyon");
+            throw new IllegalArgumentException("expected country:city, for example France:Lyon");
         }
+        return new Place(parts[0], parts[1]);
+    }
+
+    @Override
+    public void validate(Place place) {
+        if (place.country().isBlank() || place.city().isBlank()) {
+            throw new IllegalArgumentException("expected country:city, for example France:Lyon");
+        }
+    }
+
+    @Override
+    public Specification<Order> condition(Place place) {
         return (order, query, cb) -> cb.and(
-                cb.equal(order.get("customer").get("address").get("country"), parts[0]),
-                cb.equal(order.get("customer").get("address").get("city"), parts[1]));
+                cb.equal(order.get("customer").get("address").get("country"), place.country()),
+                cb.equal(order.get("customer").get("address").get("city"), place.city()));
     }
 }
 ```
@@ -190,14 +203,13 @@ public record CustomerResponse(
 package com.example.northwind.order;
 
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
-import static io.github.mkjosias.querybuilder.jpa.JpaRules.spec;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
-import io.github.mkjosias.querybuilder.jpa.JpaValueRules;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -208,35 +220,35 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
         Specification<Order> shipped = (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.SHIPPED);
         return JpaUrlQuery.of(Order.class)
                 .filterable(
-                        property("status"),
-                        property("order_date"),
-                        property("shipped_date"),
-                        property("freight").operators(GREATER_THAN),
-                        property("country", "customer.address.country"),
-                        property("city", "customer.address.city"),
-                        property("customer", "customer.id").separator(";"),
-                        rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName"))),
-                        rule("place", new PlaceRule()),
-                        rule("shipped", spec(shipped)))
+                        bind("status"),
+                        bind("order_date"),
+                        bind("shipped_date"),
+                        bind("freight").operators(GREATER_THAN),
+                        bind("country", "customer.address.country"),
+                        bind("city", "customer.address.city"),
+                        bind("customer", "customer.id").separator(";"),
+                        anyMatch("search", contains("customer.companyName"), contains("employee.lastName")),
+                        custom("place", new PlaceFilter()),
+                        custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)))
                 .sortable(
-                        property("freight"),
-                        property("order_date"),
-                        property("company", "customer.companyName"))
+                        bind("freight"),
+                        bind("order_date"),
+                        bind("company", "customer.companyName"))
                 .selectable(
-                        property("id"),
-                        property("order_date"),
-                        property("shipped_date"),
-                        property("freight"),
-                        property("status"))
+                        bind("id"),
+                        bind("order_date"),
+                        bind("shipped_date"),
+                        bind("freight"),
+                        bind("status"))
                 .includable(
-                        property("customer"),
-                        property("details"),
-                        property("details_product", "details.product"),
-                        rule("details_count", JpaValueRules.count("details")),
-                        rule("quantity_total", JpaValueRules.sum("details.quantity")))
+                        bind("customer"),
+                        bind("details"),
+                        bind("details_product", "details.product"),
+                        includable.count("details_count", "details"),
+                        includable.sum("quantity_total", "details.quantity"))
                 .selectable("customer",
-                        property("id"),
-                        property("company_name", "companyName"))
+                        bind("id"),
+                        bind("company_name", "companyName"))
                 .defaultSort("-order_date")
                 .build();
     }
@@ -282,8 +294,8 @@ The entities (`Order`, `OrderDetail`, `Customer`, …) are plain JPA classes: se
 | `/orders?filter[shipped_date][null]=true` | the orders without a shipping date |
 | `/orders?filter[city][starts]=Ly` | the orders of the customers whose city starts with `Ly` |
 | `/orders?filter[search]=ha` | `ha` in the company name or in the last name of the employee: orders 5, 6, 8, 10 and 11 |
-| `/orders?filter[place]=France:Lyon` | orders 7, 8 and 9 (the rule of its own) |
-| `/orders?filter[shipped]=1` | the shipped orders (the `Specification`) |
+| `/orders?filter[place]=France:Lyon` | orders 7, 8 and 9 (the filter of its own) |
+| `/orders?filter[shipped]=1` | the shipped orders: `1` reads as `true`, and `false` gives the others |
 | `/orders?filter[debtor]=57` | 400, unknown filter |
 | `/orders?filter[freight][lt]=5` | 400, comparison not declared for the freight |
 | `/orders?include=media` | 400, relation not declared |

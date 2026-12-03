@@ -1,6 +1,6 @@
 package io.github.mkjosias.querybuilder.web;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -129,18 +129,18 @@ class UrlQueryRepositoryDeclarationTests {
     interface OrderRepository {
 
         default JpaUrlQuery<Order> urlQuery() {
-            return JpaUrlQuery.of(Order.class).sortable(property("total")).build();
+            return JpaUrlQuery.of(Order.class).sortable(bind("total")).build();
         }
 
         default JpaUrlQuery<Order> partner() {
-            return JpaUrlQuery.of(Order.class).sortable(property("placed_at")).build();
+            return JpaUrlQuery.of(Order.class).sortable(bind("placed_at")).build();
         }
     }
 
     interface AuditOrderRepository {
 
         default JpaUrlQuery<Order> urlQuery() {
-            return JpaUrlQuery.of(Order.class).sortable(property("status")).build();
+            return JpaUrlQuery.of(Order.class).sortable(bind("status")).build();
         }
     }
 
@@ -277,7 +277,7 @@ class UrlQueryRepositoryDeclarationTests {
 
         @UrlQueryDeclaration
         void declare(JpaUrlQuery.Builder<Order> urlQuery) {
-            urlQuery.sortable(property("status"));
+            urlQuery.sortable(bind("status"));
         }
     }
 

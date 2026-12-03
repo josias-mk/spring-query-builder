@@ -19,60 +19,60 @@ public final class FilterRules {
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> FilterRule<T> anyMatch(FilterRule<T>... members) {
+    public static <T> FilterQuery<T> anyMatch(FilterQuery<T>... members) {
         return new Group<>(List.of(members), Condition::or);
     }
 
     @SafeVarargs
     @SuppressWarnings("varargs")
-    public static <T> FilterRule<T> allMatch(FilterRule<T>... members) {
+    public static <T> FilterQuery<T> allMatch(FilterQuery<T>... members) {
         return new Group<>(List.of(members), Condition::and);
     }
 
-    public static <T> FilterRule<T> compare(Operator operator, String path) {
+    public static <T> FilterQuery<T> compare(Operator operator, String path) {
         if (!SINGLE.contains(operator)) {
             throw new IllegalArgumentException("no single comparison for " + operator.name());
         }
         return new OperatorRule<>(operator, path);
     }
 
-    public static <T> FilterRule<T> eq(String path) {
+    public static <T> FilterQuery<T> eq(String path) {
         return compare(Operator.IS, path);
     }
 
-    public static <T> FilterRule<T> ne(String path) {
+    public static <T> FilterQuery<T> ne(String path) {
         return compare(Operator.IS_NOT, path);
     }
 
-    public static <T> FilterRule<T> gt(String path) {
+    public static <T> FilterQuery<T> gt(String path) {
         return compare(Operator.GREATER_THAN, path);
     }
 
-    public static <T> FilterRule<T> gte(String path) {
+    public static <T> FilterQuery<T> gte(String path) {
         return compare(Operator.AT_LEAST, path);
     }
 
-    public static <T> FilterRule<T> lt(String path) {
+    public static <T> FilterQuery<T> lt(String path) {
         return compare(Operator.LESS_THAN, path);
     }
 
-    public static <T> FilterRule<T> lte(String path) {
+    public static <T> FilterQuery<T> lte(String path) {
         return compare(Operator.AT_MOST, path);
     }
 
-    public static <T> FilterRule<T> contains(String path) {
+    public static <T> FilterQuery<T> contains(String path) {
         return compare(Operator.CONTAINS, path);
     }
 
-    public static <T> FilterRule<T> starts(String path) {
+    public static <T> FilterQuery<T> starts(String path) {
         return compare(Operator.STARTS_WITH, path);
     }
 
-    public static <T> FilterRule<T> ends(String path) {
+    public static <T> FilterQuery<T> ends(String path) {
         return compare(Operator.ENDS_WITH, path);
     }
 
-    private record Group<T>(List<FilterRule<T>> members, BinaryOperator<Condition<T>> combiner) implements FilterRule<T> {
+    private record Group<T>(List<FilterQuery<T>> members, BinaryOperator<Condition<T>> combiner) implements FilterQuery<T> {
 
         Group {
             if (members.isEmpty()) {
@@ -96,7 +96,7 @@ public final class FilterRules {
         }
     }
 
-    private static final class OperatorRule<T> implements FilterRule<T> {
+    private static final class OperatorRule<T> implements FilterQuery<T> {
 
         private final Operator operator;
         private final String text;

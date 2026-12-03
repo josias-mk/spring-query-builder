@@ -1,11 +1,12 @@
 package io.github.mkjosias.querybuilder;
 
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.mkjosias.querybuilder.entry.CustomIncludeEntry;
+import io.github.mkjosias.querybuilder.declaration.CustomInclude;
 import io.github.mkjosias.querybuilder.error.UnknownParameterException;
+import io.github.mkjosias.querybuilder.include.IncludeQuery;
 import io.github.mkjosias.querybuilder.model.Order;
 import io.github.mkjosias.querybuilder.request.Parameters;
 import io.github.mkjosias.querybuilder.select.Selected;
@@ -21,20 +22,20 @@ class SelectableRelationTests {
 
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .includable(
-                    property("customer"),
-                    property("customer_address", "customer.address"),
-                    property("employee"),
-                    property("details"))
+                    bind("customer"),
+                    bind("customer_address", "customer.address"),
+                    bind("employee"),
+                    bind("details"))
             .selectable(
-                    property("id"),
-                    property("freight"))
+                    bind("id"),
+                    bind("freight"))
             .selectable("customer",
-                    property("id"),
-                    property("company_name", "companyName"))
+                    bind("id"),
+                    bind("company_name", "companyName"))
             .selectable("customer_address",
-                    property("city"),
-                    property("country"))
-            .selectable("employee", property("last_name"))
+                    bind("city"),
+                    bind("country"))
+            .selectable("employee", bind("last_name"))
             .build();
 
     private static Parameters parameters(String... keysAndValues) {
@@ -153,8 +154,8 @@ class SelectableRelationTests {
     @Test
     void ignoringUnknownRelationsDoesNotIgnoreUnknownFields() {
         UrlQuery<Order> tolerant = UrlQuery.of(Order.class)
-                .includable(property("customer"))
-                .selectable("customer", property("id"))
+                .includable(bind("customer"))
+                .selectable("customer", bind("id"))
                 .ignoreUnknownFilters()
                 .ignoreUnknownSorts()
                 .ignoreUnknownIncludes()
@@ -167,8 +168,8 @@ class SelectableRelationTests {
     @Test
     void aDeclarationWithOnlyRelationFieldsDeclaresNoFieldForTheRoot() {
         UrlQuery<Order> onlyRelations = UrlQuery.of(Order.class)
-                .includable(property("customer"))
-                .selectable("customer", property("id"))
+                .includable(bind("customer"))
+                .selectable("customer", bind("id"))
                 .build();
 
         assertThatThrownBy(() -> onlyRelations.read(parameters("fields", "id")))
@@ -182,8 +183,8 @@ class SelectableRelationTests {
     @Test
     void aDeclarationWithOnlyRootFieldsDeclaresNoRelation() {
         UrlQuery<Order> onlyRoot = UrlQuery.of(Order.class)
-                .includable(property("customer"))
-                .selectable(property("id"))
+                .includable(bind("customer"))
+                .selectable(bind("id"))
                 .build();
 
         assertThatThrownBy(() -> onlyRoot.read(parameters("include", "customer", "fields[customer]", "id")))
@@ -193,7 +194,7 @@ class SelectableRelationTests {
 
     @Test
     void aDeclarationWithoutAnySelectableLeavesFieldsAlone() {
-        UrlQuery<Order> none = UrlQuery.of(Order.class).includable(property("customer")).build();
+        UrlQuery<Order> none = UrlQuery.of(Order.class).includable(bind("customer")).build();
         ParsedQuery<Order> parsed = none.read(parameters("include", "customer", "fields", "id", "fields[customer]", "id"));
 
         assertThat(parsed.fields()).isEmpty();
@@ -203,8 +204,8 @@ class SelectableRelationTests {
     @Test
     void aRelationCanBeDeclaredAfterItsFields() {
         UrlQuery<Order> late = UrlQuery.of(Order.class)
-                .selectable("customer", property("id"))
-                .includable(property("customer"))
+                .selectable("customer", bind("id"))
+                .includable(bind("customer"))
                 .build();
 
         assertThat(late.read(parameters("include", "customer", "fields[customer]", "id")).relationFields()).hasSize(1);
@@ -213,9 +214,9 @@ class SelectableRelationTests {
     @Test
     void theFieldsOfARelationCanBeDeclaredInSeveralCalls() {
         UrlQuery<Order> split = UrlQuery.of(Order.class)
-                .includable(property("customer"))
-                .selectable("customer", property("id"))
-                .selectable("customer", property("company_name", "companyName"))
+                .includable(bind("customer"))
+                .selectable("customer", bind("id"))
+                .selectable("customer", bind("company_name", "companyName"))
                 .build();
 
         assertThat(split.read(parameters("include", "customer", "fields[customer]", "id,company_name"))
@@ -225,7 +226,7 @@ class SelectableRelationTests {
 
     @Test
     void fieldsOfARelationThatIsNotIncludableAreRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable("customer", property("id")).build())
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable("customer", bind("id")).build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("fields of an undeclared relation: customer");
     }
@@ -233,8 +234,8 @@ class SelectableRelationTests {
     @Test
     void fieldsOfARelationToAListAreRefused() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("details"))
-                        .selectable("details", property("quantity"))
+                        .includable(bind("details"))
+                        .selectable("details", bind("quantity"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("fields of a relation to a list or of your own: details");
@@ -243,8 +244,8 @@ class SelectableRelationTests {
     @Test
     void fieldsOfARelationOfYourOwnAreRefused() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(new CustomIncludeEntry<Order>("shipped", new Object()))
-                        .selectable("shipped", property("id"))
+                        .includable(new CustomInclude<Order>("shipped", new IncludeQuery() {}))
+                        .selectable("shipped", bind("id"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("fields of a relation to a list or of your own: shipped");
@@ -253,14 +254,14 @@ class SelectableRelationTests {
     @Test
     void aFieldOfARelationMustBeABasicAttributeOfTheRelatedEntity() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("customer"))
-                        .selectable("customer", property("address"))
+                        .includable(bind("customer"))
+                        .selectable("customer", bind("address"))
                         .build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be a basic attribute: address");
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("customer"))
-                        .selectable("customer", property("city", "address.city"))
+                        .includable(bind("customer"))
+                        .selectable("customer", bind("city", "address.city"))
                         .build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be an attribute of the entity itself: city");
@@ -269,8 +270,8 @@ class SelectableRelationTests {
     @Test
     void aFieldThatDoesNotExistInTheRelatedEntityIsRefusedWhenTheDeclarationIsBuilt() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("customer"))
-                        .selectable("customer", property("garbage"))
+                        .includable(bind("customer"))
+                        .selectable("customer", bind("garbage"))
                         .build())
                 .isInstanceOf(PropertyReferenceException.class);
     }
@@ -278,8 +279,8 @@ class SelectableRelationTests {
     @Test
     void aFieldOfTheRootIsNotLookedUpInTheRelatedEntity() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("customer"))
-                        .selectable("customer", property("freight"))
+                        .includable(bind("customer"))
+                        .selectable("customer", bind("freight"))
                         .build())
                 .isInstanceOf(PropertyReferenceException.class);
     }
@@ -287,16 +288,16 @@ class SelectableRelationTests {
     @Test
     void aFieldDeclaredTwiceForARelationIsRefused() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(property("customer"))
-                        .selectable("customer", property("id"), property("id", "companyName"))
+                        .includable(bind("customer"))
+                        .selectable("customer", bind("id"), bind("id", "companyName"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("field declared twice: id");
     }
 
     @Test
-    void anEntryOfAnotherKindIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable("customer", (io.github.mkjosias.querybuilder.entry.SelectEntry<?>) null))
+    void anItemOfAnotherKindIsRefused() {
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable("customer", (io.github.mkjosias.querybuilder.declaration.Selectable<?>) null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

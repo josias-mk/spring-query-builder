@@ -1,21 +1,28 @@
 package io.github.mkjosias.querybuilder.jpa;
 
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.computed.DeclaredPath;
 import io.github.mkjosias.querybuilder.conversion.Conversion;
-import io.github.mkjosias.querybuilder.entry.FilterEntry;
-import io.github.mkjosias.querybuilder.entry.IncludeEntry;
-import io.github.mkjosias.querybuilder.entry.SelectEntry;
-import io.github.mkjosias.querybuilder.entry.SortEntry;
+import io.github.mkjosias.querybuilder.declaration.Binding;
+import io.github.mkjosias.querybuilder.declaration.CustomInclude;
+import io.github.mkjosias.querybuilder.declaration.CustomSort;
+import io.github.mkjosias.querybuilder.declaration.Filterable;
+import io.github.mkjosias.querybuilder.declaration.Includable;
+import io.github.mkjosias.querybuilder.declaration.Selectable;
+import io.github.mkjosias.querybuilder.declaration.Sortable;
+import io.github.mkjosias.querybuilder.filter.FilterQuery;
 import io.github.mkjosias.querybuilder.filter.PropertyPaths;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.request.Parameters;
-import io.github.mkjosias.querybuilder.value.DeclaredPath;
 import jakarta.persistence.metamodel.Metamodel;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import org.springframework.data.core.PropertyPath;
 
 public final class JpaUrlQuery<T> {
+
+    public static final JpaComputations includable = new JpaComputations();
 
     private final UrlQuery<T> query;
     private final CriteriaTranslator<T> translator;
@@ -23,6 +30,46 @@ public final class JpaUrlQuery<T> {
     private JpaUrlQuery(UrlQuery<T> query, CriteriaTranslator<T> translator) {
         this.query = query;
         this.translator = translator;
+    }
+
+    public static Binding bind(String name) {
+        return UrlQuery.bind(name);
+    }
+
+    public static Binding bind(String name, String path) {
+        return UrlQuery.bind(name, path);
+    }
+
+    @SafeVarargs
+    @SuppressWarnings("varargs")
+    public static <E> Filterable<E> anyMatch(String name, FilterQuery<E>... members) {
+        return UrlQuery.anyMatch(name, members);
+    }
+
+    @SafeVarargs
+    @SuppressWarnings("varargs")
+    public static <E> Filterable<E> allMatch(String name, FilterQuery<E>... members) {
+        return UrlQuery.allMatch(name, members);
+    }
+
+    @SuppressWarnings("overloads")
+    public static <E, V> JpaCustomFilter<E, V> custom(String name, JpaFilterQuery<E, V> query) {
+        return new JpaCustomFilter<>(name, query, null, List.of());
+    }
+
+    @SuppressWarnings("overloads")
+    public static <E, V> JpaCustomFilter<E, V> custom(String name, JpaFilterCondition<E, V> condition) {
+        return new JpaCustomFilter<>(name, condition, null, List.of());
+    }
+
+    @SuppressWarnings("overloads")
+    public static <E> Sortable<E> custom(String name, JpaSortQuery<E> query) {
+        return new CustomSort<>(name, query);
+    }
+
+    @SuppressWarnings("overloads")
+    public static <E> Includable<E> custom(String name, JpaIncludeQuery<E> query) {
+        return new CustomInclude<>(name, query);
     }
 
     public static <T> Builder<T> of(Class<T> type) {
@@ -66,38 +113,38 @@ public final class JpaUrlQuery<T> {
 
         @SafeVarargs
         @SuppressWarnings("varargs")
-        public final Builder<T> filterable(FilterEntry<? super T>... entries) {
+        public final Builder<T> filterable(Filterable<? super T>... entries) {
             core.filterable(entries);
             return this;
         }
 
         @SafeVarargs
         @SuppressWarnings("varargs")
-        public final Builder<T> sortable(SortEntry<? super T>... entries) {
+        public final Builder<T> sortable(Sortable<? super T>... entries) {
             core.sortable(entries);
             return this;
         }
 
         @SafeVarargs
         @SuppressWarnings("varargs")
-        public final Builder<T> includable(IncludeEntry<? super T>... entries) {
+        public final Builder<T> includable(Includable<? super T>... entries) {
             core.includable(entries);
             return this;
         }
 
-        public final Builder<T> includable(String relation, IncludeEntry<?>... entries) {
+        public final Builder<T> includable(String relation, Includable<?>... entries) {
             core.includable(relation, entries);
             return this;
         }
 
         @SafeVarargs
         @SuppressWarnings("varargs")
-        public final Builder<T> selectable(SelectEntry<? super T>... entries) {
+        public final Builder<T> selectable(Selectable<? super T>... entries) {
             core.selectable(entries);
             return this;
         }
 
-        public final Builder<T> selectable(String relation, SelectEntry<?>... entries) {
+        public final Builder<T> selectable(String relation, Selectable<?>... entries) {
             core.selectable(relation, entries);
             return this;
         }

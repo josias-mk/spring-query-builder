@@ -1,7 +1,7 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
 
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.order.Order;
@@ -15,13 +15,13 @@ class OperatorTests extends IntegrationTestBase {
 
     private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
             .filterable(
-                    property("status"),
-                    property("order_date"),
-                    property("shipped_date"),
-                    property("freight").operators(GREATER_THAN),
-                    property("country", "customer.address.country"),
-                    property("city", "customer.address.city"),
-                    property("customer", "customer.id"))
+                    bind("status"),
+                    bind("order_date"),
+                    bind("shipped_date"),
+                    bind("freight").operators(GREATER_THAN),
+                    bind("country", "customer.address.country"),
+                    bind("city", "customer.address.city"),
+                    bind("customer", "customer.id"))
             .build();
 
     private List<Integer> found(String... keysAndValues) {

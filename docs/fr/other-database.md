@@ -1,8 +1,8 @@
 # Une autre base
 
-La déclaration (filtres, conditions, tris, relations) ne dépend d'aucune base. Seule la classe d'entrée change.
+La déclaration (filtres, conditions, tris, relations) ne dépend d'aucune base. Seule la classe de départ change.
 
-| Base | Module | Entrée | `where()` rend | Exécuté par |
+| Base | Module | Classe de départ | `where()` rend | Exécuté par |
 |---|---|---|---|---|
 | JPA (PostgreSQL…) | `query-builder-jpa` | `JpaUrlQuery.of(…)` | `Specification` | `findAll(spec, pageable)` |
 | MongoDB | `query-builder-mongodb` (pas écrit) | `MongoUrlQuery.of(…)` | `Query` | `mongoTemplate.find(query.with(pageable), …)` |

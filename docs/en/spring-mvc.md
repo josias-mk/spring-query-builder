@@ -39,7 +39,8 @@ The declaration is built once; it is kept and shared by all requests. A paramete
 ```java
 package com.example.northwind.product;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,11 +51,15 @@ interface ProductRepository extends JpaRepository<Product, Integer>, JpaSpecific
     default JpaUrlQuery<Product> urlQuery() {
         return JpaUrlQuery.of(Product.class)
                 .filterable(
-                        property("category", "category.name"),
-                        property("discontinued"))
+                        bind("category", "category.name"),
+                        bind("discontinued"),
+                        bind("tag", "tags"),
+                        bind("rating_over", "rating").compare(GREATER_THAN))
                 .sortable(
-                        property("name"),
-                        property("unit_price"))
+                        bind("name"),
+                        bind("unit_price"))
+                .includable(bind("category"))
+                .defaultSort("name")
                 .build();
     }
 }
@@ -73,7 +78,7 @@ An entity can have a different declaration at each entry point. A name links the
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
@@ -87,12 +92,12 @@ class OrderReportController {
 
     @UrlQueryDeclaration("staff")
     void staff(JpaUrlQuery.Builder<Order> urlQuery) {
-        urlQuery.filterable(property("status")).sortable(property("freight"));
+        urlQuery.filterable(bind("status")).sortable(bind("freight"));
     }
 
     @UrlQueryDeclaration("partner")
     void partner(JpaUrlQuery.Builder<Order> urlQuery) {
-        urlQuery.sortable(property("order_date"));
+        urlQuery.sortable(bind("order_date"));
     }
 
     @GetMapping("/staff/orders")
@@ -116,7 +121,7 @@ When no method of the controller has the name, a bean of that name is used: `@Ur
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
 
 import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
 import org.springframework.context.annotation.Bean;
@@ -127,7 +132,7 @@ class OrderDeclarations {
 
     @Bean
     JpaUrlQuery<Order> archive() {
-        return JpaUrlQuery.of(Order.class).filterable(property("status")).build();
+        return JpaUrlQuery.of(Order.class).filterable(bind("status")).build();
     }
 }
 ```

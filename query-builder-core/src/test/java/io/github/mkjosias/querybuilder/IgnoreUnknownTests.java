@@ -1,6 +1,6 @@
 package io.github.mkjosias.querybuilder;
 
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -22,11 +22,11 @@ class IgnoreUnknownTests {
 
     private static UrlQuery.Builder<Order> declaration() {
         return UrlQuery.of(Order.class)
-                .filterable(property("order_date"))
+                .filterable(bind("order_date"))
                 .sortable(
-                        property("order_date"),
-                        property("freight"))
-                .includable(property("customer"))
+                        bind("order_date"),
+                        bind("freight"))
+                .includable(bind("customer"))
                 .defaultSort("-order_date");
     }
 

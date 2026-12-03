@@ -1,8 +1,8 @@
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
+import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -65,9 +65,9 @@ class CustomerOrdersController {
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(order.get("customer").get("id").alias("customer_id"));
         selections.add(order.get("id").alias("id"));
-        for (ComputedRelation relation : query.relationValues()) {
+        for (ComputedRelation relation : query.computedRelations()) {
             if (relation.relation().equals("orders")) {
-                selections.addAll(query.valueSelections(relation, order, cq, cb));
+                selections.addAll(query.computedSelections(relation, order, cq, cb));
             }
         }
         cq.select(cb.tuple(selections))

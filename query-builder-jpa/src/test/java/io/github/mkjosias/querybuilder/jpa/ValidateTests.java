@@ -1,11 +1,10 @@
 package io.github.mkjosias.querybuilder.jpa;
 
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
-import static io.github.mkjosias.querybuilder.jpa.JpaRules.spec;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.count;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -41,20 +40,20 @@ class ValidateTests extends IntegrationTestBase {
 
     @Test
     void validateReturnsTheDeclarationItself() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(property("saved")).build();
+        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("saved")).build();
 
         assertThat(declared.validate(metamodel())).isSameAs(declared);
     }
 
     @Test
     void aMappedFieldIsAccepted() {
-        fields().filterable(property("saved")).sortable(property("saved")).selectable(property("id")).build()
+        fields().filterable(bind("saved")).sortable(bind("saved")).selectable(bind("id")).build()
                 .validate(metamodel());
     }
 
     @Test
     void aFieldOfTheClassThatIsNotMappedIsRefusedInAFilter() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(property("note")).build();
+        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("note")).build();
 
         assertThatThrownBy(() -> declared.validate(metamodel()))
                 .isInstanceOf(IllegalStateException.class)
@@ -63,7 +62,7 @@ class ValidateTests extends IntegrationTestBase {
 
     @Test
     void aGetterWithoutAFieldIsRefused() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(property("label")).build();
+        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("label")).build();
 
         assertThatThrownBy(() -> declared.validate(metamodel()))
                 .isInstanceOf(IllegalStateException.class)
@@ -72,8 +71,8 @@ class ValidateTests extends IntegrationTestBase {
 
     @Test
     void aSortAndAFieldAreCheckedToo() {
-        JpaUrlQuery<UnmappedFields> sorted = fields().sortable(property("by_note", "note")).build();
-        JpaUrlQuery<UnmappedFields> selected = fields().selectable(property("note")).build();
+        JpaUrlQuery<UnmappedFields> sorted = fields().sortable(bind("by_note", "note")).build();
+        JpaUrlQuery<UnmappedFields> selected = fields().selectable(bind("note")).build();
 
         assertThatThrownBy(() -> sorted.validate(metamodel()))
                 .hasMessage("sort by_note: 'note' is not a mapped attribute of UnmappedFields");
@@ -82,9 +81,9 @@ class ValidateTests extends IntegrationTestBase {
     }
 
     @Test
-    void theRulesOfTheLibraryAreCheckedToo() {
+    void theQueriesOfTheLibraryAreCheckedToo() {
         JpaUrlQuery<UnmappedFields> declared = fields()
-                .filterable(rule("search", anyMatch(contains("saved"), contains("note"))))
+                .filterable(anyMatch("search", contains("saved"), contains("note")))
                 .build();
 
         assertThatThrownBy(() -> declared.validate(metamodel()))
@@ -94,7 +93,7 @@ class ValidateTests extends IntegrationTestBase {
     @Test
     void aConditionWrittenAsCodeIsNotCheckedBeforeTheQuery() {
         Specification<UnmappedFields> onNote = (root, query, cb) -> cb.equal(root.get("note"), "x");
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(rule("on_note", spec(onNote))).build();
+        JpaUrlQuery<UnmappedFields> declared = fields().filterable(custom("on_note", (String raw) -> onNote)).build();
 
         assertThat(declared.validate(metamodel())).isSameAs(declared);
     }
@@ -102,9 +101,9 @@ class ValidateTests extends IntegrationTestBase {
     @Test
     void aPathThroughRelationsAndAnEmbeddedObjectIsFollowedSegmentBySegment() {
         JpaUrlQuery<Order> declared = JpaUrlQuery.of(Order.class)
-                .filterable(property("city", "customer.address.city"))
-                .sortable(property("company", "customer.companyName"))
-                .includable(property("details_product", "details.product"))
+                .filterable(bind("city", "customer.address.city"))
+                .sortable(bind("company", "customer.companyName"))
+                .includable(bind("details_product", "details.product"))
                 .build();
 
         declared.validate(metamodel());
@@ -112,7 +111,7 @@ class ValidateTests extends IntegrationTestBase {
 
     @Test
     void theMessageNamesTheTypeThatLacksTheAttributeAndWhereItWasDeclared() {
-        JpaUrlQuery<UnmappedFields> bad = fields().filterable(property("x", "note")).build();
+        JpaUrlQuery<UnmappedFields> bad = fields().filterable(bind("x", "note")).build();
 
         assertThatThrownBy(() -> bad.validate(metamodel()))
                 .hasMessage("filter x: 'note' is not a mapped attribute of UnmappedFields");
@@ -122,10 +121,10 @@ class ValidateTests extends IntegrationTestBase {
     void theValuesAndTheValuesOfARelationAreChecked() {
         JpaUrlQuery<Order> declared = JpaUrlQuery.of(Order.class)
                 .includable(
-                        property("details"),
-                        rule("details_count", count("details")),
-                        rule("customer_orders", count("customer.orders")))
-                .includable("details", rule("product_details", count("product.tags")))
+                        bind("details"),
+                        includable.count("details_count", "details"),
+                        includable.count("customer_orders", "customer.orders"))
+                .includable("details", includable.count("product_details", "product.tags"))
                 .build();
 
         declared.validate(metamodel());

@@ -1,13 +1,12 @@
 package io.github.mkjosias.querybuilder.jpa;
 
 import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.computed.Computed;
+import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.include.Include;
 import io.github.mkjosias.querybuilder.jpa.criteria.CriteriaTranslator;
 import io.github.mkjosias.querybuilder.select.Selected;
 import io.github.mkjosias.querybuilder.select.SelectedRelation;
-import io.github.mkjosias.querybuilder.sort.CustomSort;
-import io.github.mkjosias.querybuilder.value.Computed;
-import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Fetch;
@@ -41,8 +40,8 @@ public final class JpaParsedQuery<T> {
         Specification<T> fetches = (root, query, cb) -> {
             if (root.getJavaType().equals(query.getResultType())) {
                 for (Include<T> include : parsed.includes()) {
-                    if (include.custom() instanceof JpaIncludeRule<?> rule) {
-                        ((JpaIncludeRule<T>) rule).fetch(root, cb);
+                    if (include.custom() instanceof JpaIncludeQuery<?> rule) {
+                        ((JpaIncludeQuery<T>) rule).fetch(root, cb);
                     } else {
                         fetch(root, include.path());
                     }
@@ -62,8 +61,8 @@ public final class JpaParsedQuery<T> {
     @SuppressWarnings("unchecked")
     public List<jakarta.persistence.criteria.Order> orders(Root<T> root, CriteriaBuilder cb) {
         List<jakarta.persistence.criteria.Order> orders = new ArrayList<>();
-        for (CustomSort custom : parsed.customSorts()) {
-            orders.add(((JpaSortRule<T>) custom.rule()).order(root, cb, custom.direction() == Sort.Direction.ASC));
+        for (Sort.Order custom : parsed.customSorts()) {
+            orders.add(((JpaSortQuery<T>) parsed.sortQueries().get(custom.getProperty())).order(root, cb, custom.isAscending()));
         }
         orders.addAll(QueryUtils.toOrders(parsed.sort(), root, cb));
         return orders;
@@ -102,32 +101,32 @@ public final class JpaParsedQuery<T> {
         return selections;
     }
 
-    public List<Computed> values() {
-        return parsed.values();
+    public List<Computed> computed() {
+        return parsed.computed();
     }
 
-    public List<ComputedRelation> relationValues() {
-        return parsed.relationValues();
+    public List<ComputedRelation> computedRelations() {
+        return parsed.computedRelations();
     }
 
-    public List<Selection<?>> valueSelections(Root<T> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
-        return valueSelections(parsed.values(), root, query, cb);
+    public List<Selection<?>> computedSelections(Root<T> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        return computedSelections(parsed.computed(), root, query, cb);
     }
 
-    public <E> List<Selection<?>> valueSelections(
+    public <E> List<Selection<?>> computedSelections(
             ComputedRelation relation, Root<E> child, CriteriaQuery<?> query, CriteriaBuilder cb) {
-        return valueSelections(relation.values(), child, query, cb);
+        return computedSelections(relation.computed(), child, query, cb);
     }
 
     @SuppressWarnings("unchecked")
-    private static <E> List<Selection<?>> valueSelections(
+    private static <E> List<Selection<?>> computedSelections(
             List<Computed> values, Root<E> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         List<Selection<?>> selections = new ArrayList<>();
         for (Computed computed : values) {
-            if (!(computed.rule() instanceof JpaValueRule<?> rule)) {
-                throw new IllegalStateException("not a JPA value rule: " + computed.name());
+            if (!(computed.query() instanceof JpaComputedQuery<?> rule)) {
+                throw new IllegalStateException("not a JPA computed query: " + computed.name());
             }
-            selections.add(((JpaValueRule<E>) rule).value(root, new JpaValueContext(query, cb)).alias(computed.name()));
+            selections.add(((JpaComputedQuery<E>) rule).compute(root, new JpaComputedContext(query, cb)).alias(computed.name()));
         }
         return selections;
     }

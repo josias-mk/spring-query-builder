@@ -1,15 +1,15 @@
 package io.github.mkjosias.querybuilder.utils;
 
+import static io.github.mkjosias.querybuilder.UrlQuery.allMatch;
+import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.UrlQuery.custom;
 import static io.github.mkjosias.querybuilder.condition.Conditions.field;
 import static io.github.mkjosias.querybuilder.condition.Operator.CONTAINS;
 import static io.github.mkjosias.querybuilder.condition.Operator.ENDS_WITH;
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
 import static io.github.mkjosias.querybuilder.condition.Operator.IS_NOT;
 import static io.github.mkjosias.querybuilder.condition.Operator.STARTS_WITH;
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
-import static io.github.mkjosias.querybuilder.entry.Entries.rule;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.allMatch;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.anyMatch;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.eq;
 
@@ -37,25 +37,25 @@ public final class OrderQueries {
 
     public static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .filterable(
-                    property("customer", "customer.id"),
-                    property("customer_semicolon", "customer.id").separator(";"),
-                    property("company", "customer.companyName").compare(CONTAINS),
-                    property("company_start", "customer.companyName").compare(STARTS_WITH),
-                    property("company_end", "customer.companyName").compare(ENDS_WITH),
-                    property("freight_over", "freight").compare(GREATER_THAN),
-                    property("freight_not", "freight").compare(IS_NOT),
-                    property("country", "customer.address.country"),
-                    rule("search", anyMatch(contains("customer.companyName"), contains("employee.lastName"))),
-                    rule("both", allMatch(eq("customer.id"), eq("customer.address.country"))),
-                    rule("ordered_from", (raw, conversion) ->
+                    bind("customer", "customer.id"),
+                    bind("customer_semicolon", "customer.id").separator(";"),
+                    bind("company", "customer.companyName").compare(CONTAINS),
+                    bind("company_start", "customer.companyName").compare(STARTS_WITH),
+                    bind("company_end", "customer.companyName").compare(ENDS_WITH),
+                    bind("freight_over", "freight").compare(GREATER_THAN),
+                    bind("freight_not", "freight").compare(IS_NOT),
+                    bind("country", "customer.address.country"),
+                    anyMatch("search", contains("customer.companyName"), contains("employee.lastName")),
+                    allMatch("both", eq("customer.id"), eq("customer.address.country")),
+                    custom("ordered_from", (raw, conversion) ->
                             field(Order::getOrderDate).atLeast(conversion.convert(raw, LocalDate.class))),
-                    rule("place", (raw, conversion) -> place(raw)))
+                    custom("place", (raw, conversion) -> place(raw)))
             .sortable(
-                    property("order_date"),
-                    property("freight"))
+                    bind("order_date"),
+                    bind("freight"))
             .includable(
-                    property("customer"),
-                    property("details"))
+                    bind("customer"),
+                    bind("details"))
             .defaultSort("-order_date")
             .build();
 

@@ -21,7 +21,7 @@ Pour appliquer l'ordre lu par la bibliothèque, construis la requête de page av
 PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), query.sort());
 ```
 
-Si deux lignes ont la même valeur pour la clé de tri, leur ordre entre deux pages n'est pas défini : ajoute une clé unique en dernier, par exemple `defaultSort("-order_date", "id")` avec `sortable(property("id"))`.
+Si deux lignes ont la même valeur pour la clé de tri, leur ordre entre deux pages n'est pas défini : ajoute une clé unique en dernier, par exemple `defaultSort("-order_date", "id")` avec `sortable(bind("id"))`.
 
 ## Ajouter une condition
 
@@ -70,7 +70,7 @@ class OrderColumnsController {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>(query.selections(root));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections))
                 .where(query.where().toPredicate(root, cq, cb))
                 .orderBy(query.orders(root, cb));
@@ -107,9 +107,9 @@ class OrderColumnsController {
 - Une colonne sans valeur est `null` dans le `Tuple`. L'application d'exemple l'omet de ses réponses à cause de `spring.jackson.default-property-inclusion=non_null`.
 - Le total d'une page est une requête de comptage à toi, avec `query.where()` comme pour toute autre requête.
 
-## Ajouter des valeurs calculées
+## Ajouter des calculs
 
-Quand la déclaration a des valeurs ([Déclarer](/fr/declare#calculer-des-valeurs)), `include=details_count,quantity_total` les ajoute à chaque ligne. `query.valueSelections(root, cq, cb)` donne leurs sélections JPA, et le contrôleur ci-dessus les ajoute à côté des colonnes (les deux lignes qui construisent `selections`). `GET /orders/columns?fields=id&include=details_count,quantity_total&sort=order_date&paginate=3` répond
+Quand la déclaration a des calculs ([Déclarer](/fr/declare#les-calculs)), `include=details_count,quantity_total` les ajoute à chaque ligne. `query.computedSelections(root, cq, cb)` donne leurs sélections JPA, et le contrôleur ci-dessus les ajoute à côté des colonnes (les deux lignes qui construisent `selections`). `GET /orders/columns?fields=id&include=details_count,quantity_total&sort=order_date&paginate=3` répond
 
 ```json
 [{"id": 1, "details_count": 2, "quantity_total": 14},
@@ -117,22 +117,22 @@ Quand la déclaration a des valeurs ([Déclarer](/fr/declare#calculer-des-valeur
  {"id": 3, "details_count": 1, "quantity_total": 5}]
 ```
 
-- Une valeur est une expression de plus de la même requête : une seule requête SQL lit les colonnes et les valeurs ensemble, avec les filtres, le tri et la page comme d'habitude. Un tri ou un filtre sur une valeur, c'est l'application qui l'écrit avec la sélection : `cb.desc((Expression<?>) selection)`.
-- `include=details_count` ne charge aucune relation, et `where()` n'ajoute aucun chargement pour lui. Avec `include=details,details_count` dans une requête d'entités (`findAll(query.where(), …)`), `details` est chargée et la valeur n'est simplement pas lue.
+- Un calcul est une expression de plus de la même requête : une seule requête SQL lit les colonnes et les calculs ensemble, avec les filtres, le tri et la page comme d'habitude. Un tri ou un filtre sur un calcul, c'est l'application qui l'écrit avec la sélection : `cb.desc((Expression<?>) selection)`.
+- `include=details_count` ne charge aucune relation, et `where()` n'ajoute aucun chargement pour lui. Avec `include=details,details_count` dans une requête d'entités (`findAll(query.where(), …)`), `details` est chargée et le calcul n'est simplement pas lu.
 - Sur un ensemble vide, `count` vaut 0 et `exists` faux, et `sum`, `min`, `max` et `avg` valent `null` (omis de la réponse de l'exemple, comme tout `null`).
-- Une valeur compte toutes les lignes de la base : un filtre de la session Hibernate (`@Filter`) ne la restreint pas. Avec `minQuantity=10` activé, la commande 1 a deux lignes et `details_count` vaut 2 alors que sa liste chargée en contient une.
-- Une liste chargée par jointure et une page dans la même requête donnent une page fausse (une ligne par rangée, donc une commande deux fois) : lis les valeurs d'une liste comme ci-dessous.
+- Un filtre de la session Hibernate (`@Filter`) posé sur la relation restreint aussi le calcul. Avec `minQuantity=10` activé, la commande 1 a deux lignes en base, sa liste chargée en contient une et `details_count` vaut 1.
+- Une liste chargée par jointure et une page dans la même requête donnent une page fausse (une ligne par rangée, donc une commande deux fois) : lis les calculs d'une liste comme ci-dessous.
 
-### Les valeurs des éléments d'une relation
+### Les calculs des éléments d'une relation
 
-`orders.details_count` est une valeur de chaque commande d'un client. La page de clients vient d'abord, puis les commandes de ces clients dans une seconde requête, avec leurs valeurs : `query.relationValues()` liste les relations dont on demande les valeurs, et `query.valueSelections(relation, root, cq, cb)` donne les sélections pour la racine de cette seconde requête. La page garde sa taille quel que soit le nombre de commandes, parce que les commandes sont lues à part. Deux requêtes en tout, trois avec un niveau de plus.
+`orders.details_count` est un calcul de chaque commande d'un client. La page de clients vient d'abord, puis les commandes de ces clients dans une seconde requête, avec leurs calculs : `query.computedRelations()` liste les relations dont on demande les calculs, et `query.computedSelections(relation, root, cq, cb)` donne les sélections pour la racine de cette seconde requête. La page garde sa taille quel que soit le nombre de commandes, parce que les commandes sont lues à part. Deux requêtes en tout, trois avec un niveau de plus.
 
 ```java
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
+import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -195,9 +195,9 @@ class CustomerOrdersController {
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(order.get("customer").get("id").alias("customer_id"));
         selections.add(order.get("id").alias("id"));
-        for (ComputedRelation relation : query.relationValues()) {
+        for (ComputedRelation relation : query.computedRelations()) {
             if (relation.relation().equals("orders")) {
-                selections.addAll(query.valueSelections(relation, order, cq, cb));
+                selections.addAll(query.computedSelections(relation, order, cq, cb));
             }
         }
         cq.select(cb.tuple(selections))
@@ -233,7 +233,7 @@ class CustomerOrdersController {
             {"id": 11, "details_count": 2}]}
 ```
 
-- `include=orders` seul liste les commandes avec leur `id` et sans valeur. `orders.details_count` sans `orders` dans le même `include` est validé puis ignoré, comme `fields[customer]` sans `include=customer`.
+- `include=orders` seul liste les commandes avec leur `id` et sans calcul. `orders.details_count` sans `orders` dans le même `include` est validé puis ignoré, comme `fields[customer]` sans `include=customer`.
 - Un parent sans enfant a une liste vide : la seconde requête ne rend rien pour lui, et une liste de parents vide donne `where 1=0`, sans erreur.
 - Un parent `null` dans une liste de clés est sans effet : un `null` dans un `in (…)` ne correspond à rien.
 

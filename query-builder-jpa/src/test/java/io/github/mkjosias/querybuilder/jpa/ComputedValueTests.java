@@ -1,13 +1,8 @@
 package io.github.mkjosias.querybuilder.jpa;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.property;
-import static io.github.mkjosias.querybuilder.jpa.JpaEntries.rule;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.avg;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.count;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.exists;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.max;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.min;
-import static io.github.mkjosias.querybuilder.jpa.JpaValueRules.sum;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -19,9 +14,9 @@ import com.example.northwind.product.Category;
 import com.example.northwind.product.PerishableProduct;
 import com.example.northwind.product.Product;
 import com.example.northwind.product.Supplier;
+import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.jpa.utils.Database;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
-import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -46,65 +41,65 @@ class ComputedValueTests extends IntegrationTestBase {
             (line, cb) -> cb.greaterThanOrEqualTo(line.<Integer>get("quantity"), 10);
     private static final PredicateSpecification<Product> PERISHABLE =
             (product, cb) -> cb.equal(product.type(), PerishableProduct.class);
-    private static final JpaValueRule<Order> STATE = (order, context) -> context.builder().<String>selectCase()
+    private static final JpaComputedQuery<Order> STATE = (order, context) -> context.builder().<String>selectCase()
             .when(context.builder().isNull(order.get("shippedDate")), "open")
             .otherwise("shipped");
 
     private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
-            .filterable(property("product", "details.product.name"))
-            .sortable(property("id"), property("order_date"))
+            .filterable(bind("product", "details.product.name"))
+            .sortable(bind("id"), bind("order_date"))
             .includable(
-                    property("customer"),
-                    property("details"),
-                    rule("details_count", count("details")),
-                    rule("quantity_total", sum("details.quantity")),
-                    rule("min_price", min("details.unitPrice")),
-                    rule("max_price", max("details.unitPrice")),
-                    rule("avg_price", avg("details.unitPrice")),
-                    rule("has_big_line", exists("details").where(BIG_LINE)),
-                    rule("big_lines", count("details").where(BIG_LINE)),
-                    rule("state", STATE))
-            .includable("details", rule("product_price", max("product.unitPrice")))
+                    bind("customer"),
+                    bind("details"),
+                    includable.count("details_count", "details"),
+                    includable.sum("quantity_total", "details.quantity"),
+                    includable.min("min_price", "details.unitPrice"),
+                    includable.max("max_price", "details.unitPrice"),
+                    includable.avg("avg_price", "details.unitPrice"),
+                    includable.exists("has_big_line", "details").where(BIG_LINE),
+                    includable.count("big_lines", "details").where(BIG_LINE),
+                    includable.custom("state", STATE))
+            .includable("details", includable.max("product_price", "product.unitPrice"))
             .build();
 
     private static final JpaUrlQuery<Customer> CUSTOMERS = JpaUrlQuery.of(Customer.class)
             .includable(
-                    property("orders"),
-                    rule("orders_count", count("orders")),
-                    rule("last_order", max("orders.orderDate")),
-                    rule("quantity_total", sum("orders.details.quantity")),
-                    rule("lines_count", count("orders.details")))
+                    bind("orders"),
+                    includable.count("orders_count", "orders"),
+                    includable.max("last_order", "orders.orderDate"),
+                    includable.sum("quantity_total", "orders.details.quantity"),
+                    includable.count("lines_count", "orders.details"))
             .includable("orders",
-                    rule("details_count", count("details")),
-                    rule("quantity_total", sum("details.quantity")),
-                    rule("max_price", max("details.unitPrice")),
-                    rule("avg_price", avg("details.unitPrice")),
-                    rule("has_big_line", exists("details").where(BIG_LINE)))
+                    includable.count("details_count", "details"),
+                    includable.sum("quantity_total", "details.quantity"),
+                    includable.max("max_price", "details.unitPrice"),
+                    includable.avg("avg_price", "details.unitPrice"),
+                    includable.exists("has_big_line", "details").where(BIG_LINE))
             .build();
 
     private static final JpaUrlQuery<Employee> EMPLOYEES = JpaUrlQuery.of(Employee.class)
             .includable(
-                    property("subordinates"),
-                    rule("subordinates_count", count("subordinates")),
-                    rule("territories_count", count("territories")),
-                    rule("orders_count", count("orders")),
-                    rule("team_quantity", sum("subordinates.orders.details.quantity")),
-                    rule("team_last_order", max("subordinates.orders.orderDate")))
+                    bind("subordinates"),
+                    includable.count("subordinates_count", "subordinates"),
+                    includable.count("territories_count", "territories"),
+                    includable.count("orders_count", "orders"),
+                    includable.sum("team_quantity", "subordinates.orders.details.quantity"),
+                    includable.max("team_last_order", "subordinates.orders.orderDate"))
             .build();
 
     private static final JpaUrlQuery<Product> PRODUCTS = JpaUrlQuery.of(Product.class)
-            .includable(rule("tags_count", count("tags")), rule("first_tag", min("tags")))
+            .includable(includable.count("tags_count", "tags"), includable.min("first_tag", "tags"))
             .build();
 
     private static final JpaUrlQuery<Supplier> SUPPLIERS = JpaUrlQuery.of(Supplier.class)
-            .includable(rule("certifications_count", count("certifications")))
+            .includable(includable.count("certifications_count", "certifications"))
             .build();
 
     private static final JpaUrlQuery<Category> CATEGORIES = JpaUrlQuery.of(Category.class)
             .includable(
-                    rule("products_count", count("products")),
-                    rule("perishable_count", count("products").where(PERISHABLE)),
-                    rule("has_perishable", exists("products").where(PERISHABLE)))
+                    includable.count("products_count", "products"),
+                    includable.count("perishable_count", "products").where(PERISHABLE),
+                    includable.exists("has_perishable", "products").where(PERISHABLE))
             .build();
 
     private static boolean same(Object a, Object b) {
@@ -134,7 +129,7 @@ class ComputedValueTests extends IntegrationTestBase {
         Root<Order> root = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(root.get("id").alias("id"));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections)).where(query.where().toPredicate(root, cq, cb)).orderBy(cb.asc(root.get("id")));
         return entityManager.createQuery(cq).getResultList();
     }
@@ -146,7 +141,7 @@ class ComputedValueTests extends IntegrationTestBase {
         Root<T> root = cq.from(type);
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(root.alias("entity"));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections));
         return entityManager.createQuery(cq).getResultList();
     }
@@ -197,11 +192,11 @@ class ComputedValueTests extends IntegrationTestBase {
     }
 
     @Test
-    void theConditionOfARuleDoesNotChangeTheRuleItWasBuiltFrom() {
-        JpaAggregateRule<Order> everything = count("details");
-        JpaAggregateRule<Order> onlyBig = everything.where(BIG_LINE);
+    void theConditionOfAQueryDoesNotChangeTheQueryItWasBuiltFrom() {
+        JpaAggregate<Order> everything = includable.count("all", "details");
+        JpaAggregate<Order> onlyBig = new JpaAggregate<>("big", everything.query().where(BIG_LINE));
         JpaUrlQuery<Order> query = JpaUrlQuery.of(Order.class)
-                .includable(rule("all", everything), rule("big", onlyBig))
+                .includable(everything, onlyBig)
                 .build();
 
         List<Tuple> rows = orderRows(read(query, "include", "all,big"));
@@ -210,7 +205,7 @@ class ComputedValueTests extends IntegrationTestBase {
     }
 
     @Test
-    void aRuleOfYourOwnReturnsAnyExpression() {
+    void aQueryOfYourOwnReturnsAnyExpression() {
         JpaParsedQuery<Order> query = read(ORDERS, "include", "state");
 
         List<Tuple> rows = orderRows(query);
@@ -263,7 +258,7 @@ class ComputedValueTests extends IntegrationTestBase {
         List<Order> result = orders.findAll(query.where(), query.sort());
 
         assertThat(result).allMatch(order -> Hibernate.isInitialized(order.getDetails()));
-        assertThat(query.values()).hasSize(1);
+        assertThat(query.computed()).hasSize(1);
     }
 
     @Test
@@ -356,7 +351,7 @@ class ComputedValueTests extends IntegrationTestBase {
     void theValuesOfAnIncludedListAreReadInASecondQueryForTheParentsOfThePage() {
         JpaParsedQuery<Customer> query = read(CUSTOMERS,
                 "include", "orders,orders.details_count,orders.quantity_total,orders.max_price,orders.avg_price,orders.has_big_line");
-        ComputedRelation relation = query.relationValues().get(0);
+        ComputedRelation relation = query.computedRelations().get(0);
         List<Customer> parents = customers.findAll(query.where(), query.sort()).subList(0, 3);
         Database.clearMeasures();
 
@@ -365,7 +360,7 @@ class ComputedValueTests extends IntegrationTestBase {
         Root<Order> child = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(child.get("id").alias("id"));
-        selections.addAll(query.valueSelections(relation, child, cq, cb));
+        selections.addAll(query.computedSelections(relation, child, cq, cb));
         cq.select(cb.tuple(selections)).where(child.get("customer").in(parents));
         List<Tuple> rows = entityManager.createQuery(cq).getResultList();
         long statements = Database.statements();
@@ -387,12 +382,12 @@ class ComputedValueTests extends IntegrationTestBase {
     @Test
     void theValuesOfARelationWithoutAnyParentAreReadWithoutError() {
         JpaParsedQuery<Customer> query = read(CUSTOMERS, "include", "orders,orders.details_count");
-        ComputedRelation relation = query.relationValues().get(0);
+        ComputedRelation relation = query.computedRelations().get(0);
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> child = cq.from(Order.class);
-        cq.select(cb.tuple(query.valueSelections(relation, child, cq, cb))).where(child.get("customer").in(List.<Customer>of()));
+        cq.select(cb.tuple(query.computedSelections(relation, child, cq, cb))).where(child.get("customer").in(List.<Customer>of()));
 
         assertThat(entityManager.createQuery(cq).getResultList()).isEmpty();
     }
@@ -401,20 +396,20 @@ class ComputedValueTests extends IntegrationTestBase {
     void aValueOfARelationIsIgnoredWhenTheRelationIsNotIncluded() {
         JpaParsedQuery<Customer> query = read(CUSTOMERS, "include", "orders.details_count");
 
-        assertThat(query.relationValues()).isEmpty();
+        assertThat(query.computedRelations()).isEmpty();
     }
 
     @Test
     void aValueOfTheItemsOfAListCanGoThroughASingleRelationOfEachItem() {
         JpaParsedQuery<Order> query = read(ORDERS, "include", "details,details.product_price");
-        ComputedRelation relation = query.relationValues().get(0);
+        ComputedRelation relation = query.computedRelations().get(0);
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<OrderDetail> child = cq.from(OrderDetail.class);
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(child.alias("line"));
-        selections.addAll(query.valueSelections(relation, child, cq, cb));
+        selections.addAll(query.computedSelections(relation, child, cq, cb));
         cq.select(cb.tuple(selections));
 
         List<Tuple> rows = entityManager.createQuery(cq).getResultList();
@@ -423,6 +418,32 @@ class ComputedValueTests extends IntegrationTestBase {
             assertThat(row.get("product_price", BigDecimal.class))
                     .isEqualByComparingTo(row.get("line", OrderDetail.class).getProduct().getUnitPrice());
         }
+    }
+
+    @Test
+    void theLowestPriceOfEachOrderOfACustomer() {
+        JpaUrlQuery<Customer> declared = JpaUrlQuery.of(Customer.class)
+                .includable(bind("orders"))
+                .includable("orders", includable.min("lowest_price", "details.unitPrice"))
+                .build();
+        JpaParsedQuery<Customer> query = read(declared, "include", "orders,orders.lowest_price");
+        ComputedRelation relation = query.computedRelations().get(0);
+
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<Order> order = cq.from(Order.class);
+        List<Selection<?>> selections = new ArrayList<>();
+        selections.add(order.get("id").alias("id"));
+        selections.addAll(query.computedSelections(relation, order, cq, cb));
+        cq.select(cb.tuple(selections))
+                .where(cb.equal(order.get("customer").get("id"), "ALFKI"))
+                .orderBy(cb.asc(order.get("id")));
+
+        List<Tuple> rows = entityManager.createQuery(cq).getResultList();
+        assertThat(rows).extracting(row -> row.get("id", Integer.class)).containsExactly(1, 2, 11);
+        assertThat(rows).extracting(row -> row.get("lowest_price", BigDecimal.class))
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("18.00"), new BigDecimal("6.00"), new BigDecimal("10.00"));
     }
 
     @Test
@@ -445,7 +466,7 @@ class ComputedValueTests extends IntegrationTestBase {
         Root<Order> root = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(root.get("id").alias("id"));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections)).where(query.where().toPredicate(root, cq, cb)).orderBy(query.orders(root, cb));
 
         List<Tuple> page = entityManager.createQuery(cq).setFirstResult(2).setMaxResults(3).getResultList();
@@ -463,7 +484,7 @@ class ComputedValueTests extends IntegrationTestBase {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
-        Selection<?> count = query.valueSelections(root, cq, cb).get(0);
+        Selection<?> count = query.computedSelections(root, cq, cb).get(0);
         cq.select(cb.tuple(root.get("id").alias("id"), count)).orderBy(cb.desc((Expression<?>) count), cb.asc(root.get("id")));
 
         List<Tuple> rows = entityManager.createQuery(cq).getResultList();
@@ -474,24 +495,25 @@ class ComputedValueTests extends IntegrationTestBase {
     }
 
     @Test
-    void aSessionFilterOnTheCollectionDoesNotChangeTheValue() {
+    void aSessionFilterOnTheCollectionRestrictsTheValue() {
         entityManager.unwrap(Session.class).enableFilter("minQuantity").setParameter("min", 10);
-        JpaParsedQuery<Order> query = read(ORDERS, "include", "details_count");
-        Map<Integer, Object[]> expected = linesOfEachOrder();
+        JpaParsedQuery<Order> query = read(ORDERS, "include", "details_count,quantity_total");
 
-        for (Tuple row : orderRows(query)) {
-            assertThat(same(row.get("details_count"), expected.get(row.get("id", Integer.class))[1])).isTrue();
-        }
+        Tuple first = orderRows(query).get(0);
+
+        assertThat(first.get("id", Integer.class)).isEqualTo(1);
+        assertThat(first.get("details_count", Long.class)).isEqualTo(1L);
+        assertThat(first.get("quantity_total", Long.class)).isEqualTo(12L);
     }
 
     @Test
     void aPathThatDoesNotExistIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", count("detials"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.count("n", "detials")).build())
                 .isInstanceOf(PropertyReferenceException.class)
                 .hasMessageContaining("No property 'detials' found for type 'Order'");
         assertThatThrownBy(() -> JpaUrlQuery.of(Order.class)
-                        .includable(property("details"))
-                        .includable("details", rule("n", sum("quantiti")))
+                        .includable(bind("details"))
+                        .includable("details", includable.sum("n", "quantiti"))
                         .build())
                 .isInstanceOf(PropertyReferenceException.class)
                 .hasMessageContaining("No property 'quantiti' found for type 'OrderDetail'");
@@ -499,16 +521,16 @@ class ComputedValueTests extends IntegrationTestBase {
 
     @Test
     void aSumOrAMinimumNeedsAnAttributeAndASumANumber() {
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", sum("details"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.sum("n", "details")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("sum needs an attribute, not a relation: details");
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", max("customer"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.max("n", "customer")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("max needs an attribute, not a relation: customer");
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", sum("customer.companyName"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.sum("n", "customer.companyName")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("sum needs a number: customer.companyName");
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", avg("customer.orders.orderDate"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.avg("n", "customer.orders.orderDate")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("avg needs a number: customer.orders.orderDate");
     }
@@ -516,7 +538,7 @@ class ComputedValueTests extends IntegrationTestBase {
     @Test
     void aMinimumOfATextThroughASingleRelationIsAccepted() {
         JpaUrlQuery<Order> query = JpaUrlQuery.of(Order.class)
-                .includable(rule("first_company", min("customer.companyName")))
+                .includable(includable.min("first_company", "customer.companyName"))
                 .build();
 
         List<Tuple> rows = orderRows(read(query, "include", "first_company"));
@@ -530,31 +552,31 @@ class ComputedValueTests extends IntegrationTestBase {
 
     @Test
     void aFunctionOnAnAttributeOfTheRowItselfIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", max("orderDate"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.max("n", "orderDate")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("max needs a path through a relation: orderDate");
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(rule("n", count("freight"))).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(includable.count("n", "freight")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("count needs a path through a relation: freight");
     }
 
     @Test
     void anIncludeThatEndsOnAnAttributeIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(property("name", "customer.companyName")).build())
+        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).includable(bind("name", "customer.companyName")).build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("an include must be a relation: name");
     }
 
     @Test
     void valuesOfARelationOfYourOwnAreRefused() {
-        JpaIncludeRule<Order> shipped = (root, cb) -> root.fetch("details");
+        JpaIncludeQuery<Order> shipped = (root, cb) -> root.fetch("details");
 
         assertThatThrownBy(() -> JpaUrlQuery.of(Order.class)
-                        .includable(rule("shipped", shipped))
-                        .includable("shipped", rule("n", count("details")))
+                        .includable(custom("shipped", shipped))
+                        .includable("shipped", includable.count("n", "details"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("values of a relation of your own: shipped");
+                .hasMessage("computations of a relation of your own: shipped");
     }
 
     @Test

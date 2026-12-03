@@ -21,7 +21,7 @@ To apply the order read by the library, build the page request from Spring's pag
 PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), query.sort());
 ```
 
-If two rows have the same value for the sort key, their order between two pages is not defined: add a unique key last, for example `defaultSort("-order_date", "id")` with `sortable(property("id"))`.
+If two rows have the same value for the sort key, their order between two pages is not defined: add a unique key last, for example `defaultSort("-order_date", "id")` with `sortable(bind("id"))`.
 
 ## Add a condition
 
@@ -70,7 +70,7 @@ class OrderColumnsController {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>(query.selections(root));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections))
                 .where(query.where().toPredicate(root, cq, cb))
                 .orderBy(query.orders(root, cb));
@@ -107,9 +107,9 @@ class OrderColumnsController {
 - A column without a value is `null` in the `Tuple`. The example application leaves it out of its answers because of `spring.jackson.default-property-inclusion=non_null`.
 - The total of a page is a count query of your own, with `query.where()` as for any other query.
 
-## Add computed values
+## Add computations
 
-When the declaration has values ([Declare](/en/declare#compute-values)), `include=details_count,quantity_total` adds them to each row. `query.valueSelections(root, cq, cb)` gives their JPA selections, and the controller above adds them next to the columns (the two lines that build `selections`). `GET /orders/columns?fields=id&include=details_count,quantity_total&sort=order_date&paginate=3` answers
+When the declaration has computations ([Declare](/en/declare#computations)), `include=details_count,quantity_total` adds them to each row. `query.computedSelections(root, cq, cb)` gives their JPA selections, and the controller above adds them next to the columns (the two lines that build `selections`). `GET /orders/columns?fields=id&include=details_count,quantity_total&sort=order_date&paginate=3` answers
 
 ```json
 [{"id": 1, "details_count": 2, "quantity_total": 14},
@@ -117,22 +117,22 @@ When the declaration has values ([Declare](/en/declare#compute-values)), `includ
  {"id": 3, "details_count": 1, "quantity_total": 5}]
 ```
 
-- A value is one more expression of the same query: one SQL statement reads the columns and the values together, with the filters, the sort and the page as usual. A sort or a filter on a value is written by the application with the selection: `cb.desc((Expression<?>) selection)`.
-- `include=details_count` loads no relation, and `where()` adds no fetch for it. With `include=details,details_count` in an entity query (`findAll(query.where(), …)`), `details` is loaded and the value is simply not read.
+- A computation is one more expression of the same query: one SQL statement reads the columns and the computations together, with the filters, the sort and the page as usual. A sort or a filter on a computation is written by the application with the selection: `cb.desc((Expression<?>) selection)`.
+- `include=details_count` loads no relation, and `where()` adds no fetch for it. With `include=details,details_count` in an entity query (`findAll(query.where(), …)`), `details` is loaded and the computation is simply not read.
 - An empty set gives `count` 0 and `exists` false, and `sum`, `min`, `max` and `avg` give `null` (left out of the answer of the example, like every `null`).
-- A value counts every row of the database: a filter of the Hibernate session (`@Filter`) does not restrict it. With `minQuantity=10` enabled, the order 1 has two lines and `details_count` is 2 while its loaded list holds one.
-- A list loaded by a fetch join and a page in the same query give a wrong page (a line per row, so an order twice): read the values of a list as below.
+- A filter of the Hibernate session (`@Filter`) set on the relation restricts the computation too. With `minQuantity=10` enabled, the order 1 has two lines in the database, its loaded list holds one and `details_count` is 1.
+- A list loaded by a fetch join and a page in the same query give a wrong page (a line per row, so an order twice): read the computations of a list as below.
 
-### The values of the items of a relation
+### The computations of the items of a relation
 
-`orders.details_count` is a value of each order of a customer. The page of customers comes first, then the orders of those customers in a second query, with their values: `query.relationValues()` lists the relations whose values are asked, and `query.valueSelections(relation, root, cq, cb)` gives the selections for the root of that second query. The page keeps its size whatever the number of orders, because the orders are read apart. Two queries in all, three with one more level.
+`orders.details_count` is a computation of each order of a customer. The page of customers comes first, then the orders of those customers in a second query, with their computations: `query.computedRelations()` lists the relations whose computations are asked, and `query.computedSelections(relation, root, cq, cb)` gives the selections for the root of that second query. The page keeps its size whatever the number of orders, because the orders are read apart. Two queries in all, three with one more level.
 
 ```java
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
+import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.value.ComputedRelation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -195,9 +195,9 @@ class CustomerOrdersController {
         List<Selection<?>> selections = new ArrayList<>();
         selections.add(order.get("customer").get("id").alias("customer_id"));
         selections.add(order.get("id").alias("id"));
-        for (ComputedRelation relation : query.relationValues()) {
+        for (ComputedRelation relation : query.computedRelations()) {
             if (relation.relation().equals("orders")) {
-                selections.addAll(query.valueSelections(relation, order, cq, cb));
+                selections.addAll(query.computedSelections(relation, order, cq, cb));
             }
         }
         cq.select(cb.tuple(selections))
@@ -233,7 +233,7 @@ class CustomerOrdersController {
             {"id": 11, "details_count": 2}]}
 ```
 
-- `include=orders` alone lists the orders with their `id` and no value. `orders.details_count` without `orders` in the same `include` is validated and ignored, like `fields[customer]` without `include=customer`.
+- `include=orders` alone lists the orders with their `id` and no computation. `orders.details_count` without `orders` in the same `include` is validated and ignored, like `fields[customer]` without `include=customer`.
 - A parent without a child has an empty list: the second query returns nothing for it, and an empty list of parents gives `where 1=0`, with no error.
 - A parent that is `null` in a key list is harmless: a `null` in an `in (…)` matches nothing.
 

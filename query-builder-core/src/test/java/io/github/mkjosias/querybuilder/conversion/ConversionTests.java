@@ -43,6 +43,16 @@ class ConversionTests {
     }
 
     @Test
+    void aBooleanAcceptsTheWordsOfAFormWhateverTheCase() {
+        for (String yes : new String[] {"true", "1", "yes", "on", "TRUE", "On"}) {
+            assertThat(conversion.convert(yes, Boolean.class)).as(yes).isTrue();
+        }
+        for (String no : new String[] {"false", "0", "no", "off", "FALSE", "Off"}) {
+            assertThat(conversion.convert(no, Boolean.class)).as(no).isFalse();
+        }
+    }
+
+    @Test
     void datesAndTimesAreConvertedFromIso8601() {
         assertThat(conversion.convert("2026-07-01", LocalDate.class)).isEqualTo(LocalDate.of(2026, 7, 1));
         assertThat(conversion.convert("10:15:30", LocalTime.class)).isEqualTo(LocalTime.of(10, 15, 30));
@@ -66,7 +76,7 @@ class ConversionTests {
     void anUnreadableValueIsAnIllegalArgument() {
         assertThatThrownBy(() -> conversion.convert("many", Integer.class)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> conversion.convert("300", Byte.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("yes", Boolean.class)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> conversion.convert("maybe", Boolean.class)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> conversion.convert("ab", Character.class)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> conversion.convert("not-a-uuid", UUID.class)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> conversion.convert("2026-13-45", LocalDate.class)).isInstanceOf(IllegalArgumentException.class);

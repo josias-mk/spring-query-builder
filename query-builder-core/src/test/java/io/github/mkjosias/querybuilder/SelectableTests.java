@@ -1,6 +1,6 @@
 package io.github.mkjosias.querybuilder;
 
-import static io.github.mkjosias.querybuilder.entry.Entries.property;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,12 +23,12 @@ class SelectableTests {
 
     private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
             .selectable(
-                    property("id"),
-                    property("freight"),
-                    property("ordered_on", "orderDate"))
-            .filterable(property("order_date"))
-            .sortable(property("order_date"))
-            .includable(property("customer"))
+                    bind("id"),
+                    bind("freight"),
+                    bind("ordered_on", "orderDate"))
+            .filterable(bind("order_date"))
+            .sortable(bind("order_date"))
+            .includable(bind("customer"))
             .build();
 
     private static Parameters parameters(String... keysAndValues) {
@@ -99,7 +99,7 @@ class SelectableTests {
     @Test
     void ignoringUnknownFiltersSortsAndRelationsDoesNotIgnoreUnknownFields() {
         UrlQuery<Order> tolerant = UrlQuery.of(Order.class)
-                .selectable(property("id"))
+                .selectable(bind("id"))
                 .ignoreUnknownFilters()
                 .ignoreUnknownSorts()
                 .ignoreUnknownIncludes()
@@ -110,7 +110,7 @@ class SelectableTests {
 
     @Test
     void aDeclarationWithoutSelectableLeavesFieldsAlone() {
-        UrlQuery<Order> withoutFields = UrlQuery.of(Order.class).filterable(property("order_date")).build();
+        UrlQuery<Order> withoutFields = UrlQuery.of(Order.class).filterable(bind("order_date")).build();
 
         assertThat(withoutFields.read(parameters("fields", "anything")).fields()).isEmpty();
     }
@@ -127,51 +127,51 @@ class SelectableTests {
 
     @Test
     void aFieldNameThatIsNotInTheEntityIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(property("garbage")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("garbage")))
                 .isInstanceOf(PropertyReferenceException.class);
     }
 
     @Test
     void aFieldDeclaredTwiceIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(property("id"), property("id", "orderDate")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("id"), bind("id", "orderDate")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("field declared twice: id");
     }
 
     @Test
     void aPathThroughARelationIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(property("company", "customer.companyName")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("company", "customer.companyName")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be an attribute of the entity itself: company");
     }
 
     @Test
     void aRelationToAnEntityIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(property("customer")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("customer")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be a basic attribute: customer");
     }
 
     @Test
     void aListOfEntitiesIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(property("details")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("details")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be a basic attribute: details");
     }
 
     @Test
     void aListOfBasicValuesIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(property("tags")))
+        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("tags")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be a basic attribute: tags");
     }
 
     @Test
     void anObjectOfTheEntityIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(property("address")))
+        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("address")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be a basic attribute: address");
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(property("city", "address.city")))
+        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("city", "address.city")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be an attribute of the entity itself: city");
     }
@@ -180,17 +180,17 @@ class SelectableTests {
     void everyBasicTypeIsAccepted() {
         UrlQuery<Row> row = UrlQuery.of(Row.class)
                 .selectable(
-                        property("text"),
-                        property("count"),
-                        property("wrapped"),
-                        property("flag"),
-                        property("symbol"),
-                        property("status"),
-                        property("tracking"),
-                        property("moment"),
-                        property("instant"),
-                        property("legacy"),
-                        property("bytes"))
+                        bind("text"),
+                        bind("count"),
+                        bind("wrapped"),
+                        bind("flag"),
+                        bind("symbol"),
+                        bind("status"),
+                        bind("tracking"),
+                        bind("moment"),
+                        bind("instant"),
+                        bind("legacy"),
+                        bind("bytes"))
                 .build();
 
         assertThat(row.read(parameters("fields", "text,count,wrapped,flag,symbol,status,tracking,moment,instant,legacy,bytes")).fields())

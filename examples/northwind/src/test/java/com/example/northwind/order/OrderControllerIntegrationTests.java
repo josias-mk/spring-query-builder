@@ -89,7 +89,7 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
-    void aRuleOfTheApplicationIsAFilter() throws Exception {
+    void aQueryOfTheApplicationIsAFilter() throws Exception {
         assertThat(ids(answer(200, "/orders", "filter[place]", "France:Lyon"))).containsExactlyInAnyOrder(7, 8, 9);
         assertThat(answer(422, "/orders", "filter[place]", "Lyon").read("$.parameter", String.class)).isEqualTo("filter.place");
     }

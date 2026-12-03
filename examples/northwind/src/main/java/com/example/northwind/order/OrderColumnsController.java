@@ -36,7 +36,7 @@ class OrderColumnsController {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
         List<Selection<?>> selections = new ArrayList<>(query.selections(root));
-        selections.addAll(query.valueSelections(root, cq, cb));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections))
                 .where(query.where().toPredicate(root, cq, cb))
                 .orderBy(query.orders(root, cb));
