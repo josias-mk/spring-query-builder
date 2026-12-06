@@ -12,8 +12,8 @@ Avec Gradle :
 
 ```kotlin
 dependencies {
-    implementation("io.github.mk-josias:query-builder-jpa:0.1.0")
-    implementation("io.github.mk-josias:query-builder-web:0.1.0")
+    implementation("io.github.josias-mk:query-builder-jpa:0.1.0")
+    implementation("io.github.josias-mk:query-builder-web:0.1.0")
 }
 ```
 
@@ -21,12 +21,12 @@ Avec Maven :
 
 ```xml
 <dependency>
-    <groupId>io.github.mk-josias</groupId>
+    <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-jpa</artifactId>
     <version>0.1.0</version>
 </dependency>
 <dependency>
-    <groupId>io.github.mk-josias</groupId>
+    <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-web</artifactId>
     <version>0.1.0</version>
 </dependency>

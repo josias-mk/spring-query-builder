@@ -2,7 +2,7 @@
 
 Reads what the client asks for in the URL (`?filter[country]=France&filter[freight][gt]=20&include=customer&sort=-order_date`), rejects what is not declared, checks the values, and returns a standard Spring Data `Specification` and `Sort`, or the pieces of a jOOQ query. It runs no SQL query: Spring Data or jOOQ does.
 
-Documentation: [English](https://mk-josias.github.io/spring-query-builder/en/) · [Français](https://mk-josias.github.io/spring-query-builder/fr/)
+Documentation: [English](https://josias-mk.github.io/spring-query-builder/en/) · [Français](https://josias-mk.github.io/spring-query-builder/fr/)
 
 ## Modules
 

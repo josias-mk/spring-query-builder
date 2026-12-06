@@ -7,7 +7,7 @@ plugins {
 subprojects {
     apply(plugin = "java-library")
 
-    group = "io.github.mk-josias"
+    group = "io.github.josias-mk"
     version = "0.1.0"
 
     repositories {
@@ -44,7 +44,7 @@ published.forEach { (module, description) ->
                 name.set("Spring Query Builder: ${module.removePrefix("query-builder-")}")
                 this.description.set(description)
                 inceptionYear.set("2026")
-                url.set("https://mk-josias.github.io/spring-query-builder/")
+                url.set("https://josias-mk.github.io/spring-query-builder/")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
@@ -54,15 +54,15 @@ published.forEach { (module, description) ->
                 }
                 developers {
                     developer {
-                        id.set("mk-josias")
+                        id.set("josias-mk")
                         name.set("Josias Mekontso")
-                        url.set("https://github.com/mk-josias")
+                        url.set("https://github.com/josias-mk")
                     }
                 }
                 scm {
-                    url.set("https://github.com/mk-josias/spring-query-builder")
-                    connection.set("scm:git:git://github.com/mk-josias/spring-query-builder.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/mk-josias/spring-query-builder.git")
+                    url.set("https://github.com/josias-mk/spring-query-builder")
+                    connection.set("scm:git:git://github.com/josias-mk/spring-query-builder.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/josias-mk/spring-query-builder.git")
                 }
             }
         }
