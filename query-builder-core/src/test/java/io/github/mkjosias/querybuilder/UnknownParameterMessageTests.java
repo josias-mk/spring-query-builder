@@ -18,16 +18,16 @@ import org.junit.jupiter.api.Test;
 
 class UnknownParameterMessageTests {
 
-    private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
-            .filterable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Order.class)
+            .filterables(
                     bind("order_date"),
                     bind("freight").operators(GREATER_THAN),
                     bind("city", "customer.address.city"),
                     custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
-            .sortable(
+            .sortables(
                     bind("order_date"),
                     bind("freight"))
-            .includable(
+            .includables(
                     bind("customer"),
                     bind("details"))
             .build();

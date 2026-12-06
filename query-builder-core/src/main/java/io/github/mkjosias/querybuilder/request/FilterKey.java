@@ -1,8 +1,13 @@
 package io.github.mkjosias.querybuilder.request;
 
-public record FilterKey(String name, String operator) {
+public record FilterKey(String name, String quantifier, String operator) {
+
+    public FilterKey(String name, String operator) {
+        this(name, "", operator);
+    }
 
     public String parameter() {
-        return operator.isEmpty() ? "filter[" + name + "]" : "filter[" + name + "][" + operator + "]";
+        String quantified = quantifier.isEmpty() ? "" : "[" + quantifier + "]";
+        return "filter[" + name + "]" + quantified + (operator.isEmpty() ? "" : "[" + operator + "]");
     }
 }

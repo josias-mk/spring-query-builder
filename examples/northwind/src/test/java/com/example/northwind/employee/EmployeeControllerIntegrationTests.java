@@ -25,7 +25,7 @@ class EmployeeControllerIntegrationTests extends AbstractApiIntegrationTests {
 
     @Test
     void aFilterCanGoThroughAList() throws Exception {
-        assertThat(ids(answer(200, "/employees", "filter[territory]", "Portland"))).containsExactly(5, 4);
+        assertThat(ids(answer(200, "/employees", "filter[territory][some]", "Portland"))).containsExactly(5, 4);
     }
 
     @Test

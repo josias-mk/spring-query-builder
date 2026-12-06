@@ -14,8 +14,6 @@ import io.github.mkjosias.querybuilder.computed.DeclaredPath;
 import io.github.mkjosias.querybuilder.condition.Comparison;
 import io.github.mkjosias.querybuilder.condition.Operator;
 import io.github.mkjosias.querybuilder.declaration.CustomComputed;
-import io.github.mkjosias.querybuilder.declaration.CustomInclude;
-import io.github.mkjosias.querybuilder.include.IncludeQuery;
 import io.github.mkjosias.querybuilder.model.Customer;
 import io.github.mkjosias.querybuilder.model.Order;
 import io.github.mkjosias.querybuilder.model.OrderDetail;
@@ -38,14 +36,14 @@ class DeclaredPathsTests {
         }
     }
 
-    private static List<DeclaredPath> paths(UrlQuery<Order> query) {
+    private static List<DeclaredPath> paths(UrlQueryDeclaration<Order> query) {
         return query.declaredPaths();
     }
 
     @Test
     void aFilterOnAPropertyDeclaresItsPath() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(bind("freight"), bind("city", "customer.address.city"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(bind("freight"), bind("city", "customer.address.city"))
                 .build();
 
         assertThat(paths(query))
@@ -56,8 +54,8 @@ class DeclaredPathsTests {
 
     @Test
     void theQueriesOfTheLibraryDeclareTheirPaths() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(
                         anyMatch("search", contains("customer.companyName"), eq("freight")),
                         allMatch("both", eq("customer.id"), eq("employee.lastName")))
                 .build();
@@ -73,8 +71,8 @@ class DeclaredPathsTests {
 
     @Test
     void aQueryWrittenAsCodeDeclaresNothing() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(custom("shipped", (raw, conversion) -> new Comparison<Order>("freight", Operator.IS, List.of(raw))))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(custom("shipped", (raw, conversion) -> new Comparison<Order>("freight", Operator.IS, List.of(raw))))
                 .build();
 
         assertThat(paths(query)).isEmpty();
@@ -82,8 +80,8 @@ class DeclaredPathsTests {
 
     @Test
     void aFilterThatFixesItsComparisonDeclaresItsPath() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(bind("freight_over", "freight").compare(Operator.GREATER_THAN))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(bind("freight_over", "freight").compare(Operator.GREATER_THAN))
                 .build();
 
         assertThat(paths(query)).containsExactly(new DeclaredPath(Order.class, "freight", "filter freight_over"));
@@ -91,10 +89,10 @@ class DeclaredPathsTests {
 
     @Test
     void sortsRelationsAndFieldsDeclareTheirPaths() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .sortable(bind("company", "customer.companyName"))
-                .includable(bind("customer"), bind("details"))
-                .selectable(bind("id"), bind("total", "freight"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .sortables(bind("company", "customer.companyName"))
+                .includables(bind("customer"), bind("details"))
+                .selectables(bind("id"), bind("total", "freight"))
                 .build();
 
         assertThat(paths(query))
@@ -108,9 +106,9 @@ class DeclaredPathsTests {
 
     @Test
     void theFieldsOfARelationStartFromTheRelatedEntity() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("customer"))
-                .selectable("customer", bind("id"), bind("company_name", "companyName"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("customer"))
+                .selectables("customer", bind("id"), bind("company_name", "companyName"))
                 .build();
 
         assertThat(paths(query))
@@ -120,19 +118,10 @@ class DeclaredPathsTests {
     }
 
     @Test
-    void aRelationOfYourOwnDeclaresNothing() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(new CustomInclude<Order>("shipped", new IncludeQuery() {}))
-                .build();
-
-        assertThat(paths(query)).isEmpty();
-    }
-
-    @Test
     void theValuesOfTheRootAndOfARelationDeclareTheirPaths() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("details"), CustomComputed.<Order>of("n", new Pathful("details")))
-                .includable("details", CustomComputed.<Order>of("m", new Pathful("quantity")))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("details"), CustomComputed.<Order, Object>of("n", new Pathful("details")))
+                .includables("details", CustomComputed.<Order, Object>of("m", new Pathful("quantity")))
                 .build();
 
         assertThat(paths(query))
@@ -143,8 +132,8 @@ class DeclaredPathsTests {
 
     @Test
     void aValueWithoutAPathDeclaresNothing() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(CustomComputed.<Order>of("n", new ComputedQuery() {}))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(CustomComputed.<Order, Object>of("n", new ComputedQuery() {}))
                 .build();
 
         assertThat(paths(query)).isEmpty();

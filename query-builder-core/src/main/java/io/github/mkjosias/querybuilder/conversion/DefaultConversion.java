@@ -25,10 +25,10 @@ public final class DefaultConversion implements Conversion {
             Map.entry(short.class, Short::valueOf),
             Map.entry(Byte.class, Byte::valueOf),
             Map.entry(byte.class, Byte::valueOf),
-            Map.entry(Double.class, Double::valueOf),
-            Map.entry(double.class, Double::valueOf),
-            Map.entry(Float.class, Float::valueOf),
-            Map.entry(float.class, Float::valueOf),
+            Map.entry(Double.class, DefaultConversion::finiteDouble),
+            Map.entry(double.class, DefaultConversion::finiteDouble),
+            Map.entry(Float.class, DefaultConversion::finiteFloat),
+            Map.entry(float.class, DefaultConversion::finiteFloat),
             Map.entry(BigDecimal.class, BigDecimal::new),
             Map.entry(BigInteger.class, BigInteger::new),
             Map.entry(Boolean.class, DefaultConversion::bool),
@@ -41,7 +41,15 @@ public final class DefaultConversion implements Conversion {
             Map.entry(LocalDateTime.class, LocalDateTime::parse),
             Map.entry(OffsetDateTime.class, OffsetDateTime::parse),
             Map.entry(ZonedDateTime.class, ZonedDateTime::parse),
-            Map.entry(Instant.class, Instant::parse));
+            Map.entry(Instant.class, Instant::parse),
+            Map.entry(java.sql.Date.class, raw -> java.sql.Date.valueOf(LocalDate.parse(raw))),
+            Map.entry(java.sql.Time.class, raw -> java.sql.Time.valueOf(LocalTime.parse(raw))),
+            Map.entry(java.sql.Timestamp.class, raw -> java.sql.Timestamp.valueOf(LocalDateTime.parse(raw))));
+
+    @Override
+    public boolean supports(Class<?> type) {
+        return type.isEnum() || CONVERTERS.containsKey(type);
+    }
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -55,9 +63,25 @@ public final class DefaultConversion implements Conversion {
                 throw new IllegalStateException("no conversion for type " + type.getName() + ": give the declaration a Conversion that supports it");
             }
             return (V) converter.apply(raw);
-        } catch (NumberFormatException | DateTimeParseException e) {
+        } catch (IllegalArgumentException | DateTimeParseException e) {
             throw new IllegalArgumentException("unreadable value: " + raw, e);
         }
+    }
+
+    private static Double finiteDouble(String raw) {
+        double value = Double.parseDouble(raw);
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("unreadable value: " + raw);
+        }
+        return value;
+    }
+
+    private static Float finiteFloat(String raw) {
+        float value = Float.parseFloat(raw);
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException("unreadable value: " + raw);
+        }
+        return value;
     }
 
     private static Boolean bool(String raw) {

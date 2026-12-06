@@ -1,18 +1,28 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
+import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.northwind.customer.Customer;
 import com.example.northwind.order.Order;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
 import io.github.mkjosias.querybuilder.jpa.utils.Queries;
 import io.github.mkjosias.querybuilder.jpa.utils.UnmappedFields;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
 import jakarta.persistence.metamodel.Metamodel;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -22,111 +32,151 @@ class ValidateTests extends IntegrationTestBase {
         return entityManager.getMetamodel();
     }
 
-    private static JpaUrlQuery.Builder<UnmappedFields> fields() {
-        return JpaUrlQuery.of(UnmappedFields.class);
+    private static UrlQuery.Builder<UnmappedFields, JpaPathModel<UnmappedFields>> fields() {
+        return UrlQuery.of(Jpa.model(UnmappedFields.class));
     }
 
     @Test
     void everyDeclarationOfTheTestsMatchesTheMapping() {
-        Queries.ORDERS.validate(metamodel());
-        Queries.CUSTOMERS.validate(metamodel());
-        Queries.EMPLOYEES.validate(metamodel());
-        Queries.CATEGORIES.validate(metamodel());
-        Queries.SUPPLIERS.validate(metamodel());
-        Queries.PRODUCTS.validate(metamodel());
-        Queries.PERISHABLES.validate(metamodel());
-        Queries.ORDER_LINES.validate(metamodel());
+        Jpa.validate(Queries.ORDERS, metamodel());
+        Jpa.validate(Queries.CUSTOMERS, metamodel());
+        Jpa.validate(Queries.EMPLOYEES, metamodel());
+        Jpa.validate(Queries.CATEGORIES, metamodel());
+        Jpa.validate(Queries.SUPPLIERS, metamodel());
+        Jpa.validate(Queries.PRODUCTS, metamodel());
+        Jpa.validate(Queries.PERISHABLES, metamodel());
+        Jpa.validate(Queries.ORDER_LINES, metamodel());
     }
 
     @Test
     void validateReturnsTheDeclarationItself() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("saved")).build();
+        UrlQueryDeclaration<UnmappedFields> declared = fields().filterables(bind("saved")).build();
 
-        assertThat(declared.validate(metamodel())).isSameAs(declared);
+        assertThat(Jpa.validate(declared, metamodel())).isSameAs(declared);
+    }
+
+    @Test
+    void aColumnOfAnEmbeddedObjectIsSelected() {
+        UrlQueryDeclaration<Customer> declaration = Jpa.validate(UrlQuery.of(Jpa.model(Customer.class))
+                .selectables(bind("id"), bind("country", "address.country"))
+                .build(), metamodel());
+        ParsedQuery<Customer> query = declaration.read(Map.of("fields", List.of("id,country")));
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<Customer> root = cq.from(Customer.class);
+        cq.select(cb.tuple(Translator.of(query).selections(root)));
+
+        Map<Object, Object> countries = entityManager.createQuery(cq).getResultList().stream()
+                .collect(Collectors.toMap(row -> row.get("id"), row -> row.get("country")));
+
+        assertThat(countries).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "ALFKI", "Germany", "BONAP", "France", "ERNSH", "Austria", "FRUIT", "France", "HANAR", "Brazil"));
+    }
+
+    @Test
+    void aColumnOfARelationIsRefusedInFields() {
+        assertThatThrownBy(() -> UrlQuery.of(Jpa.model(Order.class)).selectables(bind("company", "customer.companyName")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a selectable field must be an attribute of the entity itself: company");
+    }
+
+    @Test
+    void aFieldThatIsNotAColumnIsRefused() {
+        assertThatThrownBy(() -> Jpa.validate(UrlQuery.of(Jpa.model(Order.class)).selectables(bind("customer")).build(), metamodel()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("field customer: 'customer' is not a column");
+        assertThatThrownBy(() -> Jpa.validate(UrlQuery.of(Jpa.model(Customer.class)).selectables(bind("address")).build(), metamodel()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("field address: 'address' is not a column");
+        assertThatThrownBy(() -> Jpa.validate(UrlQuery.of(Jpa.model(Order.class))
+                        .includables(bind("customer"))
+                        .selectables("customer", bind("address"))
+                        .build(), metamodel()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("field customer.address: 'address' is not a column");
     }
 
     @Test
     void aMappedFieldIsAccepted() {
-        fields().filterable(bind("saved")).sortable(bind("saved")).selectable(bind("id")).build()
-                .validate(metamodel());
+        Jpa.validate(fields().filterables(bind("saved")).sortables(bind("saved")).selectables(bind("id")).build(), metamodel());
     }
 
     @Test
     void aFieldOfTheClassThatIsNotMappedIsRefusedInAFilter() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("note")).build();
+        UrlQueryDeclaration<UnmappedFields> declared = fields().filterables(bind("note")).build();
 
-        assertThatThrownBy(() -> declared.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(declared, metamodel()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("filter note: 'note' is not a mapped attribute of UnmappedFields");
     }
 
     @Test
     void aGetterWithoutAFieldIsRefused() {
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(bind("label")).build();
+        UrlQueryDeclaration<UnmappedFields> declared = fields().filterables(bind("label")).build();
 
-        assertThatThrownBy(() -> declared.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(declared, metamodel()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("filter label: 'label' is not a mapped attribute of UnmappedFields");
     }
 
     @Test
     void aSortAndAFieldAreCheckedToo() {
-        JpaUrlQuery<UnmappedFields> sorted = fields().sortable(bind("by_note", "note")).build();
-        JpaUrlQuery<UnmappedFields> selected = fields().selectable(bind("note")).build();
+        UrlQueryDeclaration<UnmappedFields> sorted = fields().sortables(bind("by_note", "note")).build();
+        UrlQueryDeclaration<UnmappedFields> selected = fields().selectables(bind("note")).build();
 
-        assertThatThrownBy(() -> sorted.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(sorted, metamodel()))
                 .hasMessage("sort by_note: 'note' is not a mapped attribute of UnmappedFields");
-        assertThatThrownBy(() -> selected.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(selected, metamodel()))
                 .hasMessage("field note: 'note' is not a mapped attribute of UnmappedFields");
     }
 
     @Test
     void theQueriesOfTheLibraryAreCheckedToo() {
-        JpaUrlQuery<UnmappedFields> declared = fields()
-                .filterable(anyMatch("search", contains("saved"), contains("note")))
+        UrlQueryDeclaration<UnmappedFields> declared = fields()
+                .filterables(anyMatch("search", contains("saved"), contains("note")))
                 .build();
 
-        assertThatThrownBy(() -> declared.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(declared, metamodel()))
                 .hasMessage("filter search: 'note' is not a mapped attribute of UnmappedFields");
     }
 
     @Test
     void aConditionWrittenAsCodeIsNotCheckedBeforeTheQuery() {
         Specification<UnmappedFields> onNote = (root, query, cb) -> cb.equal(root.get("note"), "x");
-        JpaUrlQuery<UnmappedFields> declared = fields().filterable(custom("on_note", (String raw) -> onNote)).build();
+        UrlQueryDeclaration<UnmappedFields> declared = fields().filterables(custom("on_note", (String raw) -> onNote)).build();
 
-        assertThat(declared.validate(metamodel())).isSameAs(declared);
+        assertThat(Jpa.validate(declared, metamodel())).isSameAs(declared);
     }
 
     @Test
     void aPathThroughRelationsAndAnEmbeddedObjectIsFollowedSegmentBySegment() {
-        JpaUrlQuery<Order> declared = JpaUrlQuery.of(Order.class)
-                .filterable(bind("city", "customer.address.city"))
-                .sortable(bind("company", "customer.companyName"))
-                .includable(bind("details_product", "details.product"))
+        UrlQueryDeclaration<Order> declared = UrlQuery.of(Jpa.model(Order.class))
+                .filterables(bind("city", "customer.address.city"))
+                .sortables(bind("company", "customer.companyName"))
+                .includables(bind("details_product", "details.product"))
                 .build();
 
-        declared.validate(metamodel());
+        Jpa.validate(declared, metamodel());
     }
 
     @Test
     void theMessageNamesTheTypeThatLacksTheAttributeAndWhereItWasDeclared() {
-        JpaUrlQuery<UnmappedFields> bad = fields().filterable(bind("x", "note")).build();
+        UrlQueryDeclaration<UnmappedFields> bad = fields().filterables(bind("x", "note")).build();
 
-        assertThatThrownBy(() -> bad.validate(metamodel()))
+        assertThatThrownBy(() -> Jpa.validate(bad, metamodel()))
                 .hasMessage("filter x: 'note' is not a mapped attribute of UnmappedFields");
     }
 
     @Test
     void theValuesAndTheValuesOfARelationAreChecked() {
-        JpaUrlQuery<Order> declared = JpaUrlQuery.of(Order.class)
-                .includable(
+        UrlQueryDeclaration<Order> declared = UrlQuery.of(Jpa.model(Order.class))
+                .includables(
                         bind("details"),
                         includable.count("details_count", "details"),
                         includable.count("customer_orders", "customer.orders"))
-                .includable("details", includable.count("product_details", "product.tags"))
+                .includables("details", includable.count("product_details", "product.tags"))
                 .build();
 
-        declared.validate(metamodel());
+        Jpa.validate(declared, metamodel());
     }
 }

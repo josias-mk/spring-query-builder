@@ -73,14 +73,14 @@ class ConversionTests {
     }
 
     @Test
-    void anUnreadableValueIsAnIllegalArgument() {
-        assertThatThrownBy(() -> conversion.convert("many", Integer.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("300", Byte.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("maybe", Boolean.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("ab", Character.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("not-a-uuid", UUID.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("2026-13-45", LocalDate.class)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversion.convert("MEDIUM", Level.class)).isInstanceOf(IllegalArgumentException.class);
+    void anUnreadableValueIsAnIllegalArgumentThatNamesOnlyTheValue() {
+        assertThatThrownBy(() -> conversion.convert("many", Integer.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: many");
+        assertThatThrownBy(() -> conversion.convert("300", Byte.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: 300");
+        assertThatThrownBy(() -> conversion.convert("maybe", Boolean.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: maybe");
+        assertThatThrownBy(() -> conversion.convert("ab", Character.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: ab");
+        assertThatThrownBy(() -> conversion.convert("not-a-uuid", UUID.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: not-a-uuid");
+        assertThatThrownBy(() -> conversion.convert("2026-13-45", LocalDate.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: 2026-13-45");
+        assertThatThrownBy(() -> conversion.convert("MEDIUM", Level.class)).isInstanceOf(IllegalArgumentException.class).hasMessage("unreadable value: MEDIUM");
     }
 
     @Test

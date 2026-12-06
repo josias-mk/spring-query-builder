@@ -4,6 +4,8 @@ import io.github.mkjosias.querybuilder.condition.Comparison;
 import io.github.mkjosias.querybuilder.condition.Condition;
 import io.github.mkjosias.querybuilder.condition.Operator;
 import io.github.mkjosias.querybuilder.condition.Or;
+import io.github.mkjosias.querybuilder.condition.Quantified;
+import io.github.mkjosias.querybuilder.condition.Quantifier;
 import io.github.mkjosias.querybuilder.conversion.Conversion;
 import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
 import io.github.mkjosias.querybuilder.error.UnknownParameterException;
@@ -13,8 +15,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import io.github.mkjosias.querybuilder.path.Kind;
+import io.github.mkjosias.querybuilder.path.ResolvedPath;
 import java.util.regex.Pattern;
-import org.springframework.data.core.PropertyPath;
 import org.springframework.util.ClassUtils;
 
 public final class FieldFilter<T> implements Filter<T> {
@@ -31,32 +34,39 @@ public final class FieldFilter<T> implements Filter<T> {
             Map.entry("null", Operator.IS_EMPTY),
             Map.entry("contains", Operator.CONTAINS),
             Map.entry("starts", Operator.STARTS_WITH),
-            Map.entry("ends", Operator.ENDS_WITH));
+            Map.entry("ends", Operator.ENDS_WITH),
+            Map.entry("exact", Operator.EXACT));
 
     private static final Set<Operator> TEXT = Set.of(
             Operator.IS, Operator.IS_NOT, Operator.IN, Operator.CONTAINS, Operator.STARTS_WITH, Operator.ENDS_WITH,
-            Operator.IS_EMPTY);
+            Operator.IS_EMPTY, Operator.EXACT);
     private static final Set<Operator> COMPARABLE = Set.of(
             Operator.IS, Operator.IS_NOT, Operator.IN, Operator.GREATER_THAN, Operator.AT_LEAST, Operator.LESS_THAN,
             Operator.AT_MOST, Operator.BETWEEN, Operator.IS_EMPTY);
     private static final Set<Operator> OTHER = Set.of(Operator.IS, Operator.IS_NOT, Operator.IN, Operator.IS_EMPTY);
+    private static final List<String> QUANTIFIERS = List.of("some", "none", "every");
 
     private final String name;
     private final String path;
     private final Class<?> type;
     private final Set<Operator> allowed;
     private final String separator;
+    private final boolean throughList;
+    private final boolean onValues;
 
-    private FieldFilter(String name, String path, Class<?> type, Set<Operator> allowed, String separator) {
+    private FieldFilter(
+            String name, String path, Class<?> type, Set<Operator> allowed, String separator, boolean throughList, boolean onValues) {
         this.name = name;
         this.path = path;
         this.type = type;
         this.allowed = allowed;
         this.separator = separator;
+        this.throughList = throughList;
+        this.onValues = onValues;
     }
 
-    public static <T> FieldFilter<T> of(String name, PropertyPath property, FilterOption... options) {
-        Class<?> type = property.getLeafType();
+    public static <T> FieldFilter<T> of(String name, ResolvedPath property, FilterOption... options) {
+        Class<?> type = property.valueType();
         Set<Operator> standard = standard(type);
         Set<Operator> allowed = standard;
         String separator = ",";
@@ -75,7 +85,31 @@ public final class FieldFilter<T> implements Filter<T> {
                 separator = given.value();
             }
         }
-        return new FieldFilter<>(name, property.toDotPath(), type, allowed, separator);
+        return new FieldFilter<>(name, property.dotPath(), type, allowed, separator,
+                property.crossesAList(), property.leaf().kind() == Kind.ELEMENTS);
+    }
+
+    @Override
+    public Condition<T> read(String quantifier, String operator, List<String> values, Conversion conversion) {
+        if (quantifier.isEmpty()) {
+            if (throughList) {
+                throw new UnknownParameterException(
+                        "filter[" + name + "]" + (operator.isEmpty() ? "" : "[" + operator + "]"), QUANTIFIERS);
+            }
+            return read(operator, values, conversion);
+        }
+        Quantifier chosen = Quantifier.of(quantifier);
+        if (chosen == null || !throughList) {
+            throw new UnknownParameterException("filter[" + name + "][" + quantifier + "]", throughList ? QUANTIFIERS : List.of());
+        }
+        if (onValues && operator.equals("null")) {
+            throw new UnknownParameterException("filter[" + name + "][" + quantifier + "][null]",
+                    allowedCodes().stream().filter(code -> !code.equals("null")).toList());
+        }
+        if (chosen == Quantifier.SOME) {
+            return read(operator, values, conversion);
+        }
+        return new Quantified<>(chosen, path, read(operator, values, conversion));
     }
 
     private static Set<Operator> standard(Class<?> type) {
@@ -83,10 +117,21 @@ public final class FieldFilter<T> implements Filter<T> {
         if (String.class.equals(wrapped)) {
             return TEXT;
         }
-        if (Number.class.isAssignableFrom(wrapped) || Temporal.class.isAssignableFrom(wrapped)) {
+        if (Number.class.isAssignableFrom(wrapped) || Temporal.class.isAssignableFrom(wrapped)
+                || java.util.Date.class.isAssignableFrom(wrapped)) {
             return COMPARABLE;
         }
         return OTHER;
+    }
+
+    @Override
+    public List<Class<?>> valueTypes() {
+        return List.of(type);
+    }
+
+    @Override
+    public FilterDescription describe() {
+        return new FilterDescription(name, allowedCodes().stream().sorted().toList(), throughList);
     }
 
     @Override
@@ -100,37 +145,51 @@ public final class FieldFilter<T> implements Filter<T> {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Condition<T> read(String code, List<String> values, Conversion conversion) {
         Operator operator = operator(code);
         if (operator.equals(Operator.IS) || operator.equals(Operator.IN)) {
             List<Object> converted = new ArrayList<>();
-            for (String part : split(values)) {
+            for (String part : parts(values)) {
                 converted.add(convert(part, conversion));
             }
             Operator effective = operator.equals(Operator.IN) || converted.size() > 1 ? Operator.IN : Operator.IS;
             return new Comparison<>(path, effective, converted);
+        }
+        if (operator.equals(Operator.EXACT)) {
+            List<Object> converted = new ArrayList<>();
+            for (String part : parts(values)) {
+                converted.add(convert(part, conversion));
+            }
+            return new Comparison<>(path, operator, converted);
         }
         if (operator.equals(Operator.BETWEEN)) {
             List<String> parts = split(values);
             if (parts.size() != 2) {
                 throw new InvalidFilterValueException(name, "expected two values: from,to");
             }
-            return new Comparison<>(path, operator, List.of(convert(parts.get(0), conversion), convert(parts.get(1), conversion)));
+            Object from = convert(parts.get(0), conversion);
+            Object to = convert(parts.get(1), conversion);
+            if (from instanceof Comparable<?> && ((Comparable<Object>) from).compareTo(to) > 0) {
+                throw new InvalidFilterValueException(name, "expected from before to: " + parts.get(0) + "," + parts.get(1));
+            }
+            return new Comparison<>(path, operator, List.of(from, to));
         }
         if (operator.equals(Operator.IS_EMPTY)) {
-            String flag = last(values);
-            if ("true".equals(flag)) {
-                return new Comparison<>(path, Operator.IS_EMPTY, List.of());
-            }
-            if ("false".equals(flag)) {
-                return new Comparison<>(path, Operator.IS_NOT_EMPTY, List.of());
-            }
-            throw new InvalidFilterValueException(name, "expected true or false");
+            Boolean empty = convertTo(Boolean.class, only(values), conversion);
+            return new Comparison<>(path, empty ? Operator.IS_EMPTY : Operator.IS_NOT_EMPTY, List.of());
         }
         if (operator.equals(Operator.CONTAINS) || operator.equals(Operator.STARTS_WITH) || operator.equals(Operator.ENDS_WITH)) {
-            return anyOf(operator, split(values));
+            return anyOf(operator, parts(values));
         }
-        return new Comparison<>(path, operator, List.of(convert(last(values), conversion)));
+        if (operator.equals(Operator.IS_NOT)) {
+            List<Object> excluded = new ArrayList<>();
+            for (String part : parts(values)) {
+                excluded.add(convert(part, conversion));
+            }
+            return new Comparison<>(path, operator, excluded);
+        }
+        return new Comparison<>(path, operator, List.of(convert(only(values), conversion)));
     }
 
     private Condition<T> anyOf(Operator operator, List<String> parts) {
@@ -161,22 +220,39 @@ public final class FieldFilter<T> implements Filter<T> {
 
     private List<String> split(List<String> values) {
         if (separator.isEmpty()) {
-            return List.of(last(values));
+            return values;
         }
         List<String> parts = new ArrayList<>();
         for (String value : values) {
-            parts.addAll(List.of(value.split(Pattern.quote(separator))));
+            for (String part : value.split(Pattern.quote(separator))) {
+                parts.add(part.strip());
+            }
         }
         return parts;
     }
 
-    private static String last(List<String> values) {
-        return values.get(values.size() - 1);
+    private List<String> parts(List<String> values) {
+        List<String> parts = split(values).stream().filter(part -> !part.isEmpty()).toList();
+        if (parts.isEmpty()) {
+            throw new InvalidFilterValueException(name, "no value between the separators");
+        }
+        return parts;
+    }
+
+    private String only(List<String> values) {
+        if (values.size() != 1) {
+            throw new InvalidFilterValueException(name, "expected one value");
+        }
+        return values.get(0);
     }
 
     private Object convert(String raw, Conversion conversion) {
+        return convertTo(type, raw, conversion);
+    }
+
+    private <V> V convertTo(Class<V> target, String raw, Conversion conversion) {
         try {
-            return conversion.convert(raw, type);
+            return conversion.convert(raw, target);
         } catch (IllegalArgumentException e) {
             throw new InvalidFilterValueException(name, e.getMessage());
         }

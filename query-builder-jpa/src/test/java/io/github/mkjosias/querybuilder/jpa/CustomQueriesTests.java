@@ -1,8 +1,8 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static io.github.mkjosias.querybuilder.condition.Conditions.field;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -10,11 +10,9 @@ import com.example.northwind.customer.Customer;
 import com.example.northwind.order.Order;
 import com.example.northwind.order.OrderStatus;
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
-import io.github.mkjosias.querybuilder.jpa.utils.Database;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,7 +20,6 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,23 +34,17 @@ class CustomQueriesTests extends IntegrationTestBase {
     private static final Specification<Order> BONAP =
             (order, query, cb) -> cb.equal(order.get("customer").get("id"), "BONAP");
 
-    @SuppressWarnings("unchecked")
-    private static final JpaIncludeQuery<Customer> SHIPPED_ORDERS = (root, cb) -> {
-        Join<Customer, Order> join = (Join<Customer, Order>) root.<Customer, Order>fetch("orders", JoinType.LEFT);
-        join.on(cb.equal(join.get("status"), OrderStatus.SHIPPED));
-    };
-
-    private static final JpaUrlQuery<Customer> CUSTOMERS = JpaUrlQuery.of(Customer.class)
-            .sortable(
+    private static final UrlQueryDeclaration<Customer> CUSTOMERS = UrlQuery.of(Jpa.model(Customer.class))
+            .sortables(
                     bind("company_name"),
                     custom("name_length", (root, cb, ascending) -> ascending
                             ? cb.asc(cb.length(root.get("companyName")))
                             : cb.desc(cb.length(root.get("companyName")))))
-            .includable(custom("shipped_orders", SHIPPED_ORDERS))
+            .includables(bind("shipped_orders"))
             .build();
 
-    private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
-            .filterable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Jpa.model(Order.class))
+            .filterables(
                     bind("customer", "customer.id"),
                     custom("shipped", (Boolean shipped) -> shipped ? SHIPPED : Specification.not(SHIPPED)),
                     custom("status_is", (OrderStatus status) -> (order, query, cb) -> cb.equal(order.get("status"), status)),
@@ -107,8 +98,8 @@ class CustomQueriesTests extends IntegrationTestBase {
     }
 
     private List<Integer> found(String... keysAndValues) {
-        JpaParsedQuery<Order> query = read(ORDERS, keysAndValues);
-        return orders.findAll(query.where(), query.sort()).stream().map(Order::getId).sorted().toList();
+        ParsedQuery<Order> query = read(ORDERS, keysAndValues);
+        return orders.findAll(Translator.of(query).filters(), Translator.of(query).sort()).stream().map(Order::getId).sorted().toList();
     }
 
     @Test
@@ -151,6 +142,25 @@ class CustomQueriesTests extends IntegrationTestBase {
     }
 
     @Test
+    void theDayOfAnInstantIsTheOneOfTheTimeZoneOfTheConvert() {
+        assertThat(found("filter[from_instant]", "2026-06-11T23:30:00Z")).containsExactly(11, 12);
+        assertThat(found("filter[from_instant]", "2026-06-11T21:30:00Z")).containsExactly(10, 11, 12);
+    }
+
+    @Test
+    void whenSeveralValidationsFailTheFirstOneGivesItsMessage() {
+        UrlQueryDeclaration<Order> declared = UrlQuery.of(Jpa.model(Order.class))
+                .filterables(custom("from", (LocalDate date) -> (order, query, cb) -> cb.conjunction())
+                        .validate(date -> false, "first message")
+                        .validate(date -> false, "second message"))
+                .build();
+
+        assertThatThrownBy(() -> read(declared, "filter[from]", "2026-06-01"))
+                .isInstanceOfSatisfying(InvalidFilterValueException.class,
+                        e -> assertThat(e.getMessage()).isEqualTo("first message"));
+    }
+
+    @Test
     void everyValidationRunsAndTheFirstThatFailsGivesItsMessage() {
         assertThat(found("filter[from_past]", "2026-06-01")).containsExactly(10, 11, 12);
         assertThatThrownBy(() -> found("filter[from_past]", "2025-06-01"))
@@ -181,23 +191,36 @@ class CustomQueriesTests extends IntegrationTestBase {
 
     @Test
     void aLambdaWithoutTheTypeOfItsValueIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> JpaUrlQuery.of(Order.class).filterable(custom("shipped", value -> SHIPPED)).build())
+        assertThatThrownBy(() -> UrlQuery.of(Jpa.model(Order.class)).filterables(custom("shipped", value -> SHIPPED)).build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("filter shipped: the type of the value is unknown: write it in the lambda, "
                         + "(LocalDate date) -> …, or give convert(…)");
     }
 
     @Test
+    void aTypeWithoutConversionIsRefusedWhenTheDeclarationIsBuilt() {
+        assertThatThrownBy(() -> UrlQuery.of(Jpa.model(Order.class))
+                        .filterables(custom("since", (java.util.Date date) -> (order, query, cb) -> cb.conjunction()))
+                        .build())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("filter since: no conversion for type java.util.Date: give the declaration a Conversion that supports it");
+        assertThatThrownBy(() -> UrlQuery.of(Jpa.model(Order.class)).filterables(bind("customer")).build())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("filter customer: no conversion for type " + Customer.class.getName()
+                        + ": give the declaration a Conversion that supports it");
+    }
+
+    @Test
     void aLambdaWithoutTheTypeOfItsValueIsAcceptedWithAConvertOfYourOwn() {
-        JpaUrlQuery<Order> declared = JpaUrlQuery.of(Order.class)
-                .filterable(custom("year", value -> (order, query, cb) -> cb.greaterThanOrEqualTo(
+        UrlQueryDeclaration<Order> declared = UrlQuery.of(Jpa.model(Order.class))
+                .filterables(custom("year", value -> (order, query, cb) -> cb.greaterThanOrEqualTo(
                                 order.<LocalDate>get("orderDate"), LocalDate.of((Integer) value, 6, 1)))
                         .convert(Integer::valueOf))
                 .build();
 
-        JpaParsedQuery<Order> query = read(declared, "filter[year]", "2026");
+        ParsedQuery<Order> query = read(declared, "filter[year]", "2026");
 
-        assertThat(orders.findAll(query.where()).stream().map(Order::getId).sorted().toList()).containsExactly(10, 11, 12);
+        assertThat(orders.findAll(Translator.of(query).filters()).stream().map(Order::getId).sorted().toList()).containsExactly(10, 11, 12);
     }
 
     @Test
@@ -230,18 +253,15 @@ class CustomQueriesTests extends IntegrationTestBase {
     }
 
     @Test
-    void anIncludeOfTheApplicationLoadsAListWithItsOwnConditionAndAPage() {
-        JpaParsedQuery<Customer> query = read(CUSTOMERS, "include", "shipped_orders", "sort", "company_name");
+    void aRelationRestrictedInTheEntityLoadsOnlyItsRowsWithAPage() {
+        ParsedQuery<Customer> query = read(CUSTOMERS, "include", "shipped_orders", "sort", "company_name");
 
-        Database.clearMeasures();
-        Page<Customer> page = customers.findAll(query.where(), PageRequest.of(0, 3, query.sort()));
+        Page<Customer> page = customers.findAll(Translator.of(query).filters(), PageRequest.of(0, 3, Translator.of(query).sort()));
 
-        assertThat(Database.statements()).isEqualTo(2);
         assertThat(page.getContent()).extracting(Customer::getId).containsExactly("FRUIT", "ALFKI", "BONAP");
         assertThat(page.getTotalElements()).isEqualTo(5);
-        assertThat(page.getContent()).allMatch(customer -> Hibernate.isInitialized(customer.getOrders()));
         Map<String, List<Integer>> loaded = page.getContent().stream().collect(Collectors.toMap(
-                Customer::getId, customer -> customer.getOrders().stream().map(Order::getId).sorted().toList()));
+                Customer::getId, customer -> customer.getShippedOrders().stream().map(Order::getId).sorted().toList()));
         assertThat(loaded)
                 .containsEntry("FRUIT", List.of(7, 8))
                 .containsEntry("ALFKI", List.of(1, 2, 11))
@@ -250,9 +270,9 @@ class CustomQueriesTests extends IntegrationTestBase {
 
     @Test
     void aSortOfTheApplicationOrdersByAnExpressionAndKeepsTheTotal() {
-        JpaParsedQuery<Customer> query = read(CUSTOMERS, "sort", "-name_length");
+        ParsedQuery<Customer> query = read(CUSTOMERS, "sort", "-name_length");
 
-        Page<Customer> page = customers.findAll(query.where(), PageRequest.of(0, 3, query.sort()));
+        Page<Customer> page = customers.findAll(Translator.of(query).filters(), PageRequest.of(0, 3, Translator.of(query).sort()));
 
         assertThat(page.getContent()).extracting(Customer::getId).containsExactly("ALFKI", "FRUIT", "HANAR");
         assertThat(page.getTotalElements()).isEqualTo(5);
@@ -260,10 +280,19 @@ class CustomQueriesTests extends IntegrationTestBase {
 
     @Test
     void aSortOfTheApplicationCanBeMixedWithAnOrdinaryOne() {
-        JpaParsedQuery<Customer> query = read(CUSTOMERS, "sort", "name_length,company_name");
+        ParsedQuery<Customer> query = read(CUSTOMERS, "sort", "name_length,company_name");
 
-        List<Customer> found = customers.findAll(query.where(), query.sort());
+        List<Customer> found = customers.findAll(Translator.of(query).filters(), Translator.of(query).sort());
 
         assertThat(found).extracting(Customer::getId).containsExactly("BONAP", "ERNSH", "HANAR", "FRUIT", "ALFKI");
+    }
+
+    @Test
+    void aSortOfTheApplicationTakesItsPlaceInTheOrderOfTheUrl() {
+        ParsedQuery<Customer> query = read(CUSTOMERS, "sort", "company_name,name_length");
+
+        List<Customer> found = customers.findAll(Translator.of(query).filters(), Translator.of(query).sort());
+
+        assertThat(found).extracting(Customer::getId).containsExactly("FRUIT", "ALFKI", "BONAP", "ERNSH", "HANAR");
     }
 }

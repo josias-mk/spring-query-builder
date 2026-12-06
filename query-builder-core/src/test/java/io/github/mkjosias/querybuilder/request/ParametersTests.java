@@ -3,9 +3,11 @@ package io.github.mkjosias.querybuilder.request;
 import static io.github.mkjosias.querybuilder.utils.OrderQueries.read;
 import static io.github.mkjosias.querybuilder.utils.OrderQueries.readAll;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mkjosias.querybuilder.condition.Comparison;
 import io.github.mkjosias.querybuilder.condition.Operator;
+import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
 import io.github.mkjosias.querybuilder.model.Order;
 import java.util.List;
 import java.util.Map;
@@ -62,8 +64,8 @@ class ParametersTests {
     }
 
     @Test
-    void aFilterThatDoesNotSplitKeepsTheLastValue() {
-        assertThat(readAll(Map.of("filter[company]", List.of("first", "last"))).condition())
-                .contains(new Comparison<Order>("customer.companyName", Operator.CONTAINS, List.of("last")));
+    void aFilterThatDoesNotSplitRefusesARepeatedValue() {
+        assertThatThrownBy(() -> readAll(Map.of("filter[company]", List.of("first", "last"))))
+                .isInstanceOfSatisfying(InvalidFilterValueException.class, e -> assertThat(e.status()).isEqualTo(422));
     }
 }

@@ -1,5 +1,5 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.order.Order;
@@ -19,9 +19,9 @@ class FindOneTests extends IntegrationTestBase {
 
     @Test
     void findOneReturnsTheRowWithItsRequestedRelations() {
-        JpaParsedQuery<Order> query = order("include", "customer,employee");
+        ParsedQuery<Order> query = order("include", "customer,employee");
 
-        Optional<Order> found = orders.findOne(query.where().and(row(5)));
+        Optional<Order> found = orders.findOne(Translator.of(query).filters().and(row(5)));
 
         assertThat(found).isPresent();
         assertThat(Hibernate.isInitialized(found.get().getCustomer())).isTrue();
@@ -32,28 +32,28 @@ class FindOneTests extends IntegrationTestBase {
 
     @Test
     void findOneWithoutAMatchIsEmpty() {
-        JpaParsedQuery<Order> query = order("include", "customer");
+        ParsedQuery<Order> query = order("include", "customer");
 
-        assertThat(orders.findOne(query.where().and(row(99)))).isEmpty();
+        assertThat(orders.findOne(Translator.of(query).filters().and(row(99)))).isEmpty();
     }
 
     @Test
     void aRowWithoutTheRelationIsStillFound() {
-        JpaParsedQuery<Order> query = order("include", "employee,shipper");
+        ParsedQuery<Order> query = order("include", "employee,shipper");
 
-        Order found = orders.findOne(query.where().and(row(6))).orElseThrow();
+        Order found = orders.findOne(Translator.of(query).filters().and(row(6))).orElseThrow();
 
         assertThat(found.getEmployee()).isNull();
         assertThat(found.getShipper()).isNull();
     }
 
     @Test
-    void findOneLoadsTheListOfTheRowInTheSameQuery() {
-        JpaParsedQuery<Order> query = order("include", "details");
+    void findOneLoadsTheListOfTheRowWithOneMoreQuery() {
+        ParsedQuery<Order> query = order("include", "details");
 
-        Order found = orders.findOne(query.where().and(row(2))).orElseThrow();
+        Order found = orders.findOne(Translator.of(query).filters().and(row(2))).orElseThrow();
 
         assertThat(found.getDetails()).extracting(OrderDetail::getQuantity).containsExactlyInAnyOrder(10, 20, 1);
-        assertThat(Database.statements()).isEqualTo(1);
+        assertThat(Database.statements()).isEqualTo(2);
     }
 }

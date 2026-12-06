@@ -1,33 +1,24 @@
 package io.github.mkjosias.querybuilder.jpa;
 
-import io.github.mkjosias.querybuilder.filter.PropertyPaths;
+import io.github.mkjosias.querybuilder.computed.Aggregation;
+import io.github.mkjosias.querybuilder.computed.Aggregation.Function;
+import io.github.mkjosias.querybuilder.path.PathModel;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.util.List;
 import java.util.Objects;
-import org.springframework.data.core.PropertyPath;
 import org.springframework.data.jpa.domain.PredicateSpecification;
-import org.springframework.util.ClassUtils;
 
 public final class JpaAggregateQuery<T> implements JpaComputedQuery<T> {
-
-    enum Function {
-        COUNT,
-        SUM,
-        MIN,
-        MAX,
-        AVG,
-        EXISTS
-    }
 
     private final Function function;
     private final String path;
     private final PredicateSpecification<?> condition;
-    private boolean attribute;
-    private Class<?> leaf = Object.class;
+    private Aggregation aggregation;
 
     JpaAggregateQuery(Function function, String path, PredicateSpecification<?> condition) {
         this.function = function;
@@ -45,24 +36,8 @@ public final class JpaAggregateQuery<T> implements JpaComputedQuery<T> {
     }
 
     @Override
-    public void bind(Class<?> type) {
-        PropertyPath resolved = PropertyPaths.resolve(type, path);
-        PropertyPath last = resolved.stream().reduce((first, second) -> second).orElse(resolved);
-        Class<?> leafType = ClassUtils.resolvePrimitiveIfNecessary(resolved.getLeafType());
-        boolean basic = PropertyPaths.isBasic(last);
-        boolean elements = last.isCollection() && PropertyPaths.isBasicType(leafType);
-        boolean onColumn = function != Function.COUNT && function != Function.EXISTS;
-        if (onColumn && !basic && !elements) {
-            throw new IllegalArgumentException(function.name().toLowerCase() + " needs an attribute, not a relation: " + path);
-        }
-        if (basic && !resolved.hasNext()) {
-            throw new IllegalArgumentException(function.name().toLowerCase() + " needs a path through a relation: " + path);
-        }
-        if ((function == Function.SUM || function == Function.AVG) && !Number.class.isAssignableFrom(leafType)) {
-            throw new IllegalArgumentException(function.name().toLowerCase() + " needs a number: " + path);
-        }
-        this.attribute = basic;
-        this.leaf = leafType;
+    public void bind(PathModel paths) {
+        this.aggregation = Aggregation.check(function, paths.resolve(path));
     }
 
     @Override
@@ -70,9 +45,11 @@ public final class JpaAggregateQuery<T> implements JpaComputedQuery<T> {
     public Expression<?> compute(Root<T> root, JpaComputedContext context) {
         CriteriaBuilder cb = context.builder();
         String[] segments = path.split("\\.");
+        boolean attribute = aggregation.onColumn();
         int joins = attribute ? segments.length - 1 : segments.length;
-        Subquery subquery = context.query().subquery(resultType());
-        From<?, ?> from = subquery.correlate(root);
+        Subquery subquery = context.query().subquery(aggregation.resultType());
+        Root<T> own = subquery.from(root.getJavaType());
+        From<?, ?> from = own;
         for (int i = 0; i < joins; i++) {
             from = from.join(segments[i]);
         }
@@ -87,34 +64,16 @@ public final class JpaAggregateQuery<T> implements JpaComputedQuery<T> {
                     case EXISTS -> cb.literal(1L);
                 };
         subquery.select(selected);
-        if (condition != null) {
-            subquery.where(((PredicateSpecification) condition).toPredicate(from, cb));
-        }
+        Predicate sameRow = cb.equal(own, root);
+        subquery.where(condition == null
+                ? sameRow
+                : cb.and(sameRow, ((PredicateSpecification) condition).toPredicate(from, cb)));
         return function == Function.EXISTS ? cb.exists(subquery) : subquery;
-    }
-
-    private Class<?> resultType() {
-        return switch (function) {
-            case COUNT, EXISTS -> Long.class;
-            case AVG -> Double.class;
-            case SUM -> sumType();
-            case MIN, MAX -> leaf;
-        };
-    }
-
-    private Class<?> sumType() {
-        if (Integer.class.equals(leaf) || Short.class.equals(leaf) || Byte.class.equals(leaf) || Long.class.equals(leaf)) {
-            return Long.class;
-        }
-        if (Float.class.equals(leaf) || Double.class.equals(leaf)) {
-            return Double.class;
-        }
-        return leaf;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Expression sum(CriteriaBuilder cb, Expression target) {
-        Class<?> type = sumType();
+        Class<?> type = aggregation.sumType();
         if (Long.class.equals(type)) {
             return cb.sumAsLong(target);
         }

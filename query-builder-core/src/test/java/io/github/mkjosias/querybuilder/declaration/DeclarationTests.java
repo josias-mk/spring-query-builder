@@ -17,11 +17,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mkjosias.querybuilder.ParsedQuery;
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import io.github.mkjosias.querybuilder.condition.Comparison;
 import io.github.mkjosias.querybuilder.condition.Operator;
 import io.github.mkjosias.querybuilder.error.UnknownParameterException;
 import io.github.mkjosias.querybuilder.model.Order;
 import io.github.mkjosias.querybuilder.request.Parameters;
+import io.github.mkjosias.querybuilder.sort.SortQuery;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -30,14 +32,14 @@ import org.springframework.data.core.PropertyReferenceException;
 
 class DeclarationTests {
 
-    private static ParsedQuery<Order> read(UrlQuery<Order> query, String key, String value) {
+    private static ParsedQuery<Order> read(UrlQueryDeclaration<Order> query, String key, String value) {
         return query.read(Parameters.of(Map.of(key, List.of(value))));
     }
 
     @Test
     void aFixedComparisonNeedsNoBrackets() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(bind("freight_over", "freight").compare(GREATER_THAN))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(bind("freight_over", "freight").compare(GREATER_THAN))
                 .build();
 
         assertThat(read(query, "filter[freight_over]", "30").condition())
@@ -56,16 +58,16 @@ class DeclarationTests {
                 LESS_THAN, new BigDecimal("30"),
                 AT_MOST, new BigDecimal("30"));
         numbers.forEach((operator, value) -> {
-            UrlQuery<Order> query = UrlQuery.of(Order.class)
-                    .filterable(bind("fixed", "freight").compare(operator))
+            UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                    .filterables(bind("fixed", "freight").compare(operator))
                     .build();
 
             assertThat(read(query, "filter[fixed]", "30").condition())
                     .contains(new Comparison<Order>("freight", operator, List.of(value)));
         });
         for (Operator operator : List.of(CONTAINS, STARTS_WITH, ENDS_WITH)) {
-            UrlQuery<Order> query = UrlQuery.of(Order.class)
-                    .filterable(bind("fixed", "customer.address.city").compare(operator))
+            UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                    .filterables(bind("fixed", "customer.address.city").compare(operator))
                     .build();
 
             assertThat(read(query, "filter[fixed]", "Ly").condition())
@@ -75,7 +77,7 @@ class DeclarationTests {
 
     @Test
     void aComparisonThatNeedsSeveralValuesCannotBeFixed() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("fixed", "freight").compare(BETWEEN)))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("fixed", "freight").compare(BETWEEN)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("between");
     }
@@ -92,8 +94,8 @@ class DeclarationTests {
 
     @Test
     void optionsChainOnTheSameBinding() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(bind("customer", "customer.id").operators(CONTAINS).separator(";"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(bind("customer", "customer.id").operators(CONTAINS).separator(";"))
                 .build();
 
         assertThat(read(query, "filter[customer]", "ALFKI;BONAP").condition())
@@ -113,15 +115,15 @@ class DeclarationTests {
 
     @Test
     void aMisspelledDerivedPathIsRefusedWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("order_dat")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("order_dat")))
                 .isInstanceOf(PropertyReferenceException.class)
                 .hasMessageContaining("orderDat");
     }
 
     @Test
     void aCustomFilterKeepsItsName() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
                 .build();
 
         assertThat(read(query, "filter[shipped]", "1").condition())
@@ -131,24 +133,77 @@ class DeclarationTests {
     @Test
     void aFilterNameIsDeclaredOnce() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .filterable(bind("freight"), bind("freight").operators(GREATER_THAN)))
+                        .filterables(bind("freight"), bind("freight").operators(GREATER_THAN)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("freight");
     }
 
     @Test
     void aSortAndAnIncludeShareTheirNameWithAFilter() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .filterable(bind("customer", "customer.id"))
-                .sortable(bind("customer", "customer.companyName"))
-                .includable(bind("customer"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(bind("customer", "customer.id"))
+                .sortables(bind("customer", "customer.companyName"))
+                .includables(bind("customer"))
                 .build();
 
         ParsedQuery<Order> read = query.read(Parameters.of(Map.of(
                 "filter[customer]", List.of("ALFKI"), "sort", List.of("customer"), "include", List.of("customer"))));
 
         assertThat(read.condition()).isPresent();
-        assertThat(read.sort().toString()).isEqualTo("customer.companyName: ASC");
+        assertThat(read.sort()).isEqualTo(org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Order.asc("customer.companyName").nullsLast()));
         assertThat(read.includes()).hasSize(1);
+    }
+
+    @Test
+    void aNameWithADotIsThePathItself() {
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .filterables(
+                        bind("customer.address.city"),
+                        bind("customer.company_name", "customer.companyName"))
+                .sortables(bind("customer.address.city"))
+                .includables(bind("customer.address"))
+                .build();
+
+        assertThat(read(query, "filter[customer.address.city]", "Lyon").condition())
+                .contains(new Comparison<Order>("customer.address.city", IS, List.of("Lyon")));
+        assertThat(read(query, "filter[customer.company_name]", "Bon app'").condition())
+                .contains(new Comparison<Order>("customer.companyName", IS, List.of("Bon app'")));
+        assertThat(read(query, "sort", "customer.address.city").sort()).isEqualTo(
+                org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Order.asc("customer.address.city").nullsLast()));
+        assertThat(read(query, "include", "customer.address").includes()).hasSize(1);
+    }
+
+    @Test
+    void anAliasWithADotIsRefused() {
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("customer.name", "customer.companyName")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: customer.name");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("customer.name", "customer.companyName").compare(CONTAINS)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: customer.name");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).sortables(bind("customer.name", "customer.companyName")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: customer.name");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(bind("customer.name", "customer")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: customer.name");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables(bind("order.date", "orderDate")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: order.date");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables("customer", bind("customer.id", "id")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a name with a dot must be the path itself: customer.id");
+    }
+
+    @Test
+    void aNameOfYourOwnCannotHaveADot() {
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(custom("customer.vip", (raw, conversion) -> null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a dot in a name is a path through a relation, a name of your own cannot have one: customer.vip");
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).sortables(new CustomSort<Order, Object>("customer.rank", new SortQuery() {})))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a dot in a name is a path through a relation, a name of your own cannot have one: customer.rank");
     }
 }

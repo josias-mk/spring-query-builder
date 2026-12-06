@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record FilterBinding(Binding property, List<FilterOption> options, Operator compare)
-        implements Filterable<Object> {
+        implements Filterable<Object, Object> {
 
     public FilterBinding {
         Objects.requireNonNull(property, "property");

@@ -5,6 +5,7 @@ import static io.github.mkjosias.querybuilder.utils.OrderQueries.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import io.github.mkjosias.querybuilder.model.Order;
 import io.github.mkjosias.querybuilder.request.Parameters;
 import java.util.List;
@@ -28,8 +29,8 @@ class IncludeTests {
 
     @Test
     void aNestedPathIsDeclaredWithItsDottedPath() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("customer_address", "customer.address"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("customer_address", "customer.address"))
                 .build();
 
         assertThat(query.read(Parameters.of(Map.of("include", List.of("customer_address")))).includes())
@@ -39,8 +40,8 @@ class IncludeTests {
 
     @Test
     void aPathThroughAListIsAList() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("lines", "details"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("lines", "details"))
                 .build();
 
         assertThat(query.read(Parameters.of(Map.of("include", List.of("lines")))).includes())
@@ -50,8 +51,8 @@ class IncludeTests {
 
     @Test
     void aPathOfSeveralSingleRelationsIsNotAList() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("country", "customer.address"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("country", "customer.address"))
                 .build();
 
         assertThat(query.read(Parameters.of(Map.of("include", List.of("country")))).includes())

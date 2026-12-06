@@ -1,10 +1,10 @@
 package com.example.northwind.order;
 
 import com.example.northwind.customer.CustomerResponse;
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import org.hibernate.Hibernate;
 
 record OrderResponse(
         Integer id,
@@ -15,17 +15,17 @@ record OrderResponse(
         CustomerResponse customer,
         List<Line> details) {
 
-    static OrderResponse from(Order order) {
+    static OrderResponse from(Order order, ParsedQuery<Order> query) {
         return new OrderResponse(
                 order.getId(),
                 order.getOrderDate(),
                 order.getShippedDate(),
                 order.getFreight(),
                 order.getStatus(),
-                Hibernate.isInitialized(order.getCustomer()) && order.getCustomer() != null
+                query.includes("customer") && order.getCustomer() != null
                         ? CustomerResponse.from(order.getCustomer())
                         : null,
-                Hibernate.isInitialized(order.getDetails())
+                query.includes("details")
                         ? order.getDetails().stream().map(Line::from).toList()
                         : null);
     }

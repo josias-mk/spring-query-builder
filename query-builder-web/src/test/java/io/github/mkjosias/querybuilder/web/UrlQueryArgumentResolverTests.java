@@ -1,15 +1,18 @@
 package io.github.mkjosias.querybuilder.web;
-
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.mkjosias.querybuilder.Declaration;
 import io.github.mkjosias.querybuilder.error.UrlQueryException;
 import io.github.mkjosias.querybuilder.include.Include;
-import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import io.github.mkjosias.querybuilder.web.model.Customer;
 import io.github.mkjosias.querybuilder.web.model.Order;
 import java.util.List;
@@ -47,14 +50,14 @@ class UrlQueryArgumentResolverTests {
     void theNamedMethodOfTheControllerDeclaresTheQuery() throws Exception {
         mvc.perform(get("/admin/orders").param("sort", "total").param("include", "customer"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=total: ASC includes=[customer]"));
+                .andExpect(content().string("sort=total: ASC, NULLS_LAST includes=[customer]"));
     }
 
     @Test
     void theDefaultSortOfTheDeclarationApplies() throws Exception {
         mvc.perform(get("/admin/orders"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=total: DESC includes=[]"));
+                .andExpect(content().string("sort=total: DESC, NULLS_LAST includes=[]"));
     }
 
     @Test
@@ -67,7 +70,7 @@ class UrlQueryArgumentResolverTests {
     void theSameEntityHasAnotherDeclarationInAnotherEndpoint() throws Exception {
         mvc.perform(get("/orders").param("sort", "placed_at"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=placedAt: ASC includes=[]"));
+                .andExpect(content().string("sort=placedAt: ASC, NULLS_LAST includes=[]"));
         mvc.perform(get("/orders").param("filter[status]", "paid"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string("filter[status]"));
@@ -77,7 +80,7 @@ class UrlQueryArgumentResolverTests {
     }
 
     @Test
-    void aBeanOfThatNameDeclaresTheQuery() throws Exception {
+    void anAnnotatedMethodOfAnyBeanDeclaresTheQuery() throws Exception {
         mvc.perform(get("/archive/orders").param("filter[status]", "paid"))
                 .andExpect(status().isOk());
         mvc.perform(get("/archive/orders").param("sort", "total"))
@@ -85,19 +88,10 @@ class UrlQueryArgumentResolverTests {
     }
 
     @Test
-    void aParameterWithoutNameUsesTheOnlyDeclarationOfItsEntity() throws Exception {
+    void aParameterWithoutNameUsesTheDeclarationWithoutNameOfItsEntity() throws Exception {
         mvc.perform(get("/customers").param("sort", "-name"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=name: DESC includes=[]"));
-    }
-
-    @Test
-    void aMissingDeclarationFailsWithTheNameAndTheEntity() {
-        assertThatThrownBy(() -> mvc.perform(get("/unknown/orders")))
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .rootCause()
-                .hasMessageContaining("no declaration named 'nope'")
-                .hasMessageContaining(Order.class.getName());
+                .andExpect(content().string("sort=name: DESC, NULLS_LAST includes=[]"));
     }
 
     @Configuration
@@ -116,13 +110,21 @@ class UrlQueryArgumentResolverTests {
         }
 
         @Bean
-        JpaUrlQuery<Order> archive() {
-            return JpaUrlQuery.of(Order.class).filterable(bind("status")).build();
+        Declarations declarations() {
+            return new Declarations();
+        }
+    }
+
+    static class Declarations {
+
+        @Declaration("archive")
+        UrlQueryDeclaration<Order> archive() {
+            return UrlQuery.of(Jpa.model(Order.class)).filterables(bind("status")).build();
         }
 
-        @Bean
-        JpaUrlQuery<Customer> customers() {
-            return JpaUrlQuery.of(Customer.class).sortable(bind("name")).build();
+        @Declaration
+        UrlQueryDeclaration<Customer> customers() {
+            return UrlQuery.of(Jpa.model(Customer.class)).sortables(bind("name")).build();
         }
     }
 
@@ -130,46 +132,49 @@ class UrlQueryArgumentResolverTests {
     static class OrderController {
 
         @GetMapping("/admin/orders")
-        String admin(@UrlQuery("admin") JpaParsedQuery<Order> query) {
+        String admin(@Declaration("admin") ParsedQuery<Order> query) {
             return describe(query);
         }
 
         @GetMapping("/orders")
-        String partner(@UrlQuery("partner") JpaParsedQuery<Order> query) {
+        String partner(@Declaration("partner") ParsedQuery<Order> query) {
             return describe(query);
         }
 
         @GetMapping("/archive/orders")
-        String archive(@UrlQuery("archive") JpaParsedQuery<Order> query) {
+        String archive(@Declaration("archive") ParsedQuery<Order> query) {
             return describe(query);
         }
 
         @GetMapping("/customers")
-        String customers(JpaParsedQuery<Customer> query) {
+        String customers(ParsedQuery<Customer> query) {
             return describe(query);
         }
 
-        @GetMapping("/unknown/orders")
-        String unknown(@UrlQuery("nope") JpaParsedQuery<Order> query) {
-            return describe(query);
+        @Declaration("admin")
+        UrlQueryDeclaration<Order> adminQuery() {
+            return UrlQuery.of(Jpa.model(Order.class))
+                    .filterables(
+                            bind("status"))
+                    .sortables(
+                            bind("total"))
+                    .includables(
+                            bind("customer"))
+                    .defaultSort("-total")
+                    .build();
         }
 
-        @UrlQueryDeclaration("admin")
-        void admin(JpaUrlQuery.Builder<Order> urlQuery) {
-            urlQuery.filterable(bind("status"))
-                    .sortable(bind("total"))
-                    .includable(bind("customer"))
-                    .defaultSort("-total");
+        @Declaration("partner")
+        UrlQueryDeclaration<Order> partnerQuery() {
+            return UrlQuery.of(Jpa.model(Order.class))
+                    .sortables(
+                            bind("placed_at"))
+                    .build();
         }
 
-        @UrlQueryDeclaration("partner")
-        void partner(JpaUrlQuery.Builder<Order> urlQuery) {
-            urlQuery.sortable(bind("placed_at"));
-        }
-
-        private static String describe(JpaParsedQuery<?> query) {
+        private static String describe(ParsedQuery<?> query) {
             List<String> includes = query.includes().stream().map(Include::name).toList();
-            return "sort=" + query.sort() +" includes=" + includes;
+            return "sort=" + Translator.of(query).sort() +" includes=" + includes;
         }
     }
 

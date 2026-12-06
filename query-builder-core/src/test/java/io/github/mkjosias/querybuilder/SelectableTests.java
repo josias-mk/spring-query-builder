@@ -21,14 +21,14 @@ import org.springframework.data.core.PropertyReferenceException;
 
 class SelectableTests {
 
-    private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
-            .selectable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Order.class)
+            .selectables(
                     bind("id"),
                     bind("freight"),
                     bind("ordered_on", "orderDate"))
-            .filterable(bind("order_date"))
-            .sortable(bind("order_date"))
-            .includable(bind("customer"))
+            .filterables(bind("order_date"))
+            .sortables(bind("order_date"))
+            .includables(bind("customer"))
             .build();
 
     private static Parameters parameters(String... keysAndValues) {
@@ -39,7 +39,7 @@ class SelectableTests {
         return Parameters.of(raw);
     }
 
-    private static List<Selected> selected(UrlQuery<Order> query, String value) {
+    private static List<Selected> selected(UrlQueryDeclaration<Order> query, String value) {
         return query.read(parameters("fields", value)).fields();
     }
 
@@ -55,8 +55,8 @@ class SelectableTests {
     }
 
     @Test
-    void withoutFieldsTheListIsEmpty() {
-        assertThat(ORDERS.read(parameters()).fields()).isEmpty();
+    void withoutFieldsEveryDeclaredFieldIsRead() {
+        assertThat(ORDERS.read(parameters()).fields()).extracting(Selected::name).containsExactly("id", "freight", "ordered_on");
     }
 
     @Test
@@ -66,14 +66,14 @@ class SelectableTests {
 
     @Test
     void blankValuesAndSpacesAreHandled() {
-        assertThat(selected(ORDERS, "")).isEmpty();
-        assertThat(selected(ORDERS, " , ,")).isEmpty();
+        assertThat(selected(ORDERS, "")).extracting(Selected::name).containsExactly("id", "freight", "ordered_on");
+        assertThat(selected(ORDERS, " , ,")).extracting(Selected::name).containsExactly("id", "freight", "ordered_on");
         assertThat(selected(ORDERS, " id , freight ")).extracting(Selected::name).containsExactly("id", "freight");
     }
 
     @Test
-    void aNullValueIsNotAField() {
-        assertThat(ORDERS.read(parameters("fields", null)).fields()).isEmpty();
+    void aNullValueReadsEveryDeclaredField() {
+        assertThat(ORDERS.read(parameters("fields", null)).fields()).extracting(Selected::name).containsExactly("id", "freight", "ordered_on");
     }
 
     @Test
@@ -98,8 +98,8 @@ class SelectableTests {
 
     @Test
     void ignoringUnknownFiltersSortsAndRelationsDoesNotIgnoreUnknownFields() {
-        UrlQuery<Order> tolerant = UrlQuery.of(Order.class)
-                .selectable(bind("id"))
+        UrlQueryDeclaration<Order> tolerant = UrlQuery.of(Order.class)
+                .selectables(bind("id"))
                 .ignoreUnknownFilters()
                 .ignoreUnknownSorts()
                 .ignoreUnknownIncludes()
@@ -110,7 +110,7 @@ class SelectableTests {
 
     @Test
     void aDeclarationWithoutSelectableLeavesFieldsAlone() {
-        UrlQuery<Order> withoutFields = UrlQuery.of(Order.class).filterable(bind("order_date")).build();
+        UrlQueryDeclaration<Order> withoutFields = UrlQuery.of(Order.class).filterables(bind("order_date")).build();
 
         assertThat(withoutFields.read(parameters("fields", "anything")).fields()).isEmpty();
     }
@@ -127,59 +127,49 @@ class SelectableTests {
 
     @Test
     void aFieldNameThatIsNotInTheEntityIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("garbage")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables(bind("garbage")))
                 .isInstanceOf(PropertyReferenceException.class);
     }
 
     @Test
     void aFieldDeclaredTwiceIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("id"), bind("id", "orderDate")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables(bind("id"), bind("id", "orderDate")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("field declared twice: id");
     }
 
     @Test
     void aPathThroughARelationIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("company", "customer.companyName")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables(bind("company", "customer.companyName")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be an attribute of the entity itself: company");
     }
 
     @Test
-    void aRelationToAnEntityIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("customer")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be a basic attribute: customer");
-    }
-
-    @Test
     void aListOfEntitiesIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectable(bind("details")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).selectables(bind("details")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be a basic attribute: details");
+                .hasMessage("a selectable field cannot be a relation or a collection: details");
     }
 
     @Test
     void aListOfBasicValuesIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("tags")))
+        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectables(bind("tags")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be a basic attribute: tags");
+                .hasMessage("a selectable field cannot be a relation or a collection: tags");
     }
 
     @Test
-    void anObjectOfTheEntityIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("address")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be a basic attribute: address");
-        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectable(bind("city", "address.city")))
+    void aFieldOfAnObjectOfTheEntityIsRefused() {
+        assertThatThrownBy(() -> UrlQuery.of(Row.class).selectables(bind("city", "address.city")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a selectable field must be an attribute of the entity itself: city");
     }
 
     @Test
     void everyBasicTypeIsAccepted() {
-        UrlQuery<Row> row = UrlQuery.of(Row.class)
-                .selectable(
+        UrlQueryDeclaration<Row> row = UrlQuery.of(Row.class)
+                .selectables(
                         bind("text"),
                         bind("count"),
                         bind("wrapped"),

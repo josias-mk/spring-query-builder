@@ -15,6 +15,7 @@ import static io.github.mkjosias.querybuilder.filter.FilterRules.eq;
 
 import io.github.mkjosias.querybuilder.ParsedQuery;
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import io.github.mkjosias.querybuilder.condition.Condition;
 import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
 import io.github.mkjosias.querybuilder.model.Address;
@@ -35,8 +36,8 @@ public final class OrderQueries {
     private static final TypedPropertyPath<Order, String> COUNTRY = CUSTOMER.then(Customer::getAddress).then(Address::getCountry);
     private static final TypedPropertyPath<Order, String> CITY = CUSTOMER.then(Customer::getAddress).then(Address::getCity);
 
-    public static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
-            .filterable(
+    public static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Order.class)
+            .filterables(
                     bind("customer", "customer.id"),
                     bind("customer_semicolon", "customer.id").separator(";"),
                     bind("company", "customer.companyName").compare(CONTAINS),
@@ -50,10 +51,10 @@ public final class OrderQueries {
                     custom("ordered_from", (raw, conversion) ->
                             field(Order::getOrderDate).atLeast(conversion.convert(raw, LocalDate.class))),
                     custom("place", (raw, conversion) -> place(raw)))
-            .sortable(
+            .sortables(
                     bind("order_date"),
                     bind("freight"))
-            .includable(
+            .includables(
                     bind("customer"),
                     bind("details"))
             .defaultSort("-order_date")

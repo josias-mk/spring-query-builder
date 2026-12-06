@@ -30,7 +30,7 @@ class ProductControllerIntegrationTests extends AbstractApiIntegrationTests {
 
     @Test
     void aFilterCanGoThroughAListOfValues() throws Exception {
-        assertThat(ids(answer(200, "/products", "filter[tag]", "fish"))).containsExactly(7, 4, 5);
+        assertThat(ids(answer(200, "/products", "filter[tag][some]", "fish"))).containsExactly(7, 4, 5);
     }
 
     @Test
@@ -45,7 +45,7 @@ class ProductControllerIntegrationTests extends AbstractApiIntegrationTests {
 
     @Test
     void theCategoryOfEachProductOfThePageIsLoadedOnRequest() throws Exception {
-        DocumentContext json = answer(200, "/products", "filter[tag]", "fish", "include", "category");
+        DocumentContext json = answer(200, "/products", "filter[tag][some]", "fish", "include", "category");
 
         List<String> categories = json.read("$.content[*].category");
         assertThat(categories).containsExactly("Seafood", "Seafood", "Seafood");

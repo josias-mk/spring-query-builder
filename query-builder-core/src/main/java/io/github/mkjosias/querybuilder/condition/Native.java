@@ -1,9 +1,9 @@
 package io.github.mkjosias.querybuilder.condition;
 
-public record Native<T>(Object payload) implements Condition<T> {
+public non-sealed interface Native<T> extends Condition<T> {
 
     @Override
-    public <R> R accept(ConditionVisitor<R> visitor) {
-        return visitor.nativeCondition(payload);
+    default <R> R accept(ConditionVisitor<R> visitor) {
+        return visitor.nativeCondition(this);
     }
 }

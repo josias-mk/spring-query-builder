@@ -1,6 +1,6 @@
 package io.github.mkjosias.querybuilder.condition;
 
-public sealed interface Condition<T> permits Comparison, And, Or, Native {
+public sealed interface Condition<T> permits Comparison, And, Or, Native, Quantified {
 
     <R> R accept(ConditionVisitor<R> visitor);
 

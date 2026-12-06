@@ -14,7 +14,7 @@ final class HibernateFilterRequest<T> implements Specification<T> {
     private final String hibernateName;
     private final String raw;
     private final Conversion conversion;
-    private boolean applied;
+    private transient Object enabledOn;
 
     HibernateFilterRequest(String name, String hibernateName, String raw, Conversion conversion) {
         this.name = name;
@@ -39,16 +39,17 @@ final class HibernateFilterRequest<T> implements Specification<T> {
         return conversion;
     }
 
-    void applied(boolean applied) {
-        this.applied = applied;
+    Object enabledOn() {
+        return enabledOn;
+    }
+
+    void enabledOn(Object session) {
+        this.enabledOn = session;
     }
 
     @Override
     public Predicate toPredicate(Root<T> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
-        if (!applied) {
-            throw new IllegalStateException("filter " + name
-                    + " is a Hibernate filter: run the query inside query.withHibernateFilters(entityManager, …)");
-        }
+        HibernateFilters.enable(this);
         return null;
     }
 }

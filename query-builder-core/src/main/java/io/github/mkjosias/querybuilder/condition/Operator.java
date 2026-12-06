@@ -17,6 +17,7 @@ public final class Operator {
     public static final Operator IS_EMPTY = new Operator("isEmpty");
     public static final Operator IS_NOT_EMPTY = new Operator("isNotEmpty");
     public static final Operator CONTAINS = new Operator("contains");
+    public static final Operator EXACT = new Operator("exact");
 
     private final String name;
 

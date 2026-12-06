@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mkjosias.querybuilder.ParsedQuery;
 import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import io.github.mkjosias.querybuilder.condition.Comparison;
 import io.github.mkjosias.querybuilder.condition.Operator;
 import io.github.mkjosias.querybuilder.condition.Or;
@@ -26,8 +27,8 @@ import org.springframework.data.core.PropertyReferenceException;
 
 class FieldFilterTests {
 
-    private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
-            .filterable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Order.class)
+            .filterables(
                     bind("order_date"),
                     bind("freight").operators(GREATER_THAN),
                     bind("city", "customer.address.city"),
@@ -44,7 +45,7 @@ class FieldFilterTests {
 
     @Test
     void noSeparatorKeepsTheValueWhole() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class).filterable(bind("customer", "customer.id").noSeparator()).build();
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class).filterables(bind("customer", "customer.id").noSeparator()).build();
 
         ParsedQuery<Order> parsed = query.read(Parameters.of(Map.of("filter[customer]", List.of("ALFKI,BONAP"))));
 
@@ -88,6 +89,45 @@ class FieldFilterTests {
                     assertThat(e.status()).isEqualTo(422);
                     assertThat(e.parameter()).isEqualTo("filter.order_date");
                 });
+    }
+
+    @Test
+    void betweenWithTheBoundsReversedIsRefusedWith422() {
+        assertThatThrownBy(() -> read("filter[order_date][between]", "2026-03-31,2026-02-01"))
+                .isInstanceOfSatisfying(InvalidFilterValueException.class, e -> {
+                    assertThat(e.status()).isEqualTo(422);
+                    assertThat(e.parameter()).isEqualTo("filter.order_date");
+                })
+                .hasMessage("expected from before to: 2026-03-31,2026-02-01");
+    }
+
+    @Test
+    void betweenAcceptsTheSameBoundTwice() {
+        assertThat(read("filter[order_date][between]", "2026-02-01,2026-02-01").condition())
+                .contains(new Comparison<Order>("orderDate", Operator.BETWEEN,
+                        List.of(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 1))));
+    }
+
+    @Test
+    void theSpacesAroundEachValueAreRemoved() {
+        assertThat(read("filter[customer]", "ALFKI, HANAR ").condition())
+                .contains(new Comparison<Order>("customer.id", Operator.IN, List.of("ALFKI", "HANAR")));
+        assertThat(read("filter[customer]", " ALFKI ").condition())
+                .contains(new Comparison<Order>("customer.id", Operator.IS, List.of("ALFKI")));
+        assertThat(read("filter[order_date][between]", "2026-02-01 , 2026-03-31").condition())
+                .contains(new Comparison<Order>("orderDate", Operator.BETWEEN,
+                        List.of(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 3, 31))));
+        assertThat(read("filter[freight][gt]", " 30 ").condition())
+                .contains(new Comparison<Order>("freight", GREATER_THAN, List.of(new BigDecimal("30"))));
+    }
+
+    @Test
+    void theSpacesAroundAWholeValueAreRemoved() {
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class).filterables(bind("customer", "customer.id").noSeparator()).build();
+
+        ParsedQuery<Order> parsed = query.read(Parameters.of(Map.of("filter[customer]", List.of(" ALFKI,BONAP "))));
+
+        assertThat(parsed.condition()).contains(new Comparison<Order>("customer.id", Operator.IS, List.of("ALFKI,BONAP")));
     }
 
     @Test
@@ -150,21 +190,21 @@ class FieldFilterTests {
 
     @Test
     void anOperatorOutsideTheTypeIsRefusedWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("freight").operators(CONTAINS)))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("freight").operators(CONTAINS)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("contains");
     }
 
     @Test
     void aTextPathIsCheckedAgainstTheEntityWhenDeclared() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("city", "customer.adress.city")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("city", "customer.adress.city")))
                 .isInstanceOf(PropertyReferenceException.class)
                 .hasMessageContaining("address");
     }
 
     @Test
     void aFilterDeclaredTwiceIsRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterable(bind("freight")).filterable(bind("freight")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).filterables(bind("freight")).filterables(bind("freight")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -177,8 +217,8 @@ class FieldFilterTests {
 
     @Test
     void aConversionErrorInsideAQueryIsRefusedWith422() {
-        UrlQuery<Order> withRule = UrlQuery.of(Order.class)
-                .filterable(custom("ordered_from", (raw, conversion) -> new Comparison<Order>(
+        UrlQueryDeclaration<Order> withRule = UrlQuery.of(Order.class)
+                .filterables(custom("ordered_from", (raw, conversion) -> new Comparison<Order>(
                         "orderDate", Operator.AT_LEAST, List.of(conversion.convert(raw, LocalDate.class)))))
                 .build();
 
@@ -191,8 +231,8 @@ class FieldFilterTests {
 
     @Test
     void aQueryAcceptsOnlyTheEqualityForm() {
-        UrlQuery<Order> withRule = UrlQuery.of(Order.class)
-                .filterable(custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
+        UrlQueryDeclaration<Order> withRule = UrlQuery.of(Order.class)
+                .filterables(custom("shipped", (raw, conversion) -> new Comparison<Order>("shippedDate", Operator.IS_EMPTY, List.of())))
                 .build();
 
         assertThatThrownBy(() -> withRule.read(Parameters.of(Map.of("filter[shipped][gt]", List.of("1")))))

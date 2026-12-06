@@ -6,14 +6,15 @@ import io.github.mkjosias.querybuilder.condition.Operator;
 import io.github.mkjosias.querybuilder.conversion.Conversion;
 import java.util.List;
 import java.util.Set;
+import io.github.mkjosias.querybuilder.path.PathModel;
+import io.github.mkjosias.querybuilder.path.ResolvedPath;
 import java.util.function.BinaryOperator;
-import org.springframework.data.core.PropertyPath;
 
 public final class FilterRules {
 
     private static final Set<Operator> SINGLE = Set.of(
             Operator.IS, Operator.IS_NOT, Operator.GREATER_THAN, Operator.AT_LEAST, Operator.LESS_THAN,
-            Operator.AT_MOST, Operator.CONTAINS, Operator.STARTS_WITH, Operator.ENDS_WITH);
+            Operator.AT_MOST, Operator.CONTAINS, Operator.STARTS_WITH, Operator.ENDS_WITH, Operator.EXACT);
 
     private FilterRules() {}
 
@@ -42,6 +43,10 @@ public final class FilterRules {
 
     public static <T> FilterQuery<T> ne(String path) {
         return compare(Operator.IS_NOT, path);
+    }
+
+    public static <T> FilterQuery<T> exact(String path) {
+        return compare(Operator.EXACT, path);
     }
 
     public static <T> FilterQuery<T> gt(String path) {
@@ -86,8 +91,8 @@ public final class FilterRules {
         }
 
         @Override
-        public void bind(Class<T> type) {
-            members.forEach(member -> member.bind(type));
+        public void bind(PathModel paths) {
+            members.forEach(member -> member.bind(paths));
         }
 
         @Override
@@ -100,7 +105,7 @@ public final class FilterRules {
 
         private final Operator operator;
         private final String text;
-        private PropertyPath resolved;
+        private ResolvedPath resolved;
 
         OperatorRule(Operator operator, String text) {
             this.operator = operator;
@@ -108,8 +113,8 @@ public final class FilterRules {
         }
 
         @Override
-        public void bind(Class<T> type) {
-            resolved = PropertyPaths.resolve(type, text);
+        public void bind(PathModel paths) {
+            resolved = paths.resolve(text);
         }
 
         @Override
@@ -125,8 +130,8 @@ public final class FilterRules {
             boolean textual = operator.equals(Operator.CONTAINS)
                     || operator.equals(Operator.STARTS_WITH)
                     || operator.equals(Operator.ENDS_WITH);
-            Object value = textual ? raw : conversion.convert(raw, resolved.getLeafType());
-            return new Comparison<>(resolved.toDotPath(), operator, List.of(value));
+            Object value = textual ? raw : conversion.convert(raw, resolved.valueType());
+            return new Comparison<>(resolved.dotPath(), operator, List.of(value));
         }
     }
 }

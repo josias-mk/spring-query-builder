@@ -1,65 +1,91 @@
 package io.github.mkjosias.querybuilder.jpa;
 
 import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
-import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 import org.hibernate.Session;
+import org.hibernate.UnknownFilterException;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 final class HibernateFilters {
 
-    private record Prepared(HibernateFilterRequest<?> request, String parameter, Object value) {}
-
     private HibernateFilters() {}
 
-    static <R> R run(List<HibernateFilterRequest<?>> requests, EntityManager entityManager, Supplier<R> reading) {
-        if (!entityManager.isJoinedToTransaction()) {
+    static void enable(HibernateFilterRequest<?> request) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("a Hibernate filter needs a transaction: annotate the method with @Transactional");
         }
-        Session session = entityManager.unwrap(Session.class);
-        List<Prepared> prepared = prepare(requests, session);
-        List<Prepared> enabled = new ArrayList<>();
+        Session session = sessionOfTheTransaction(request);
+        SessionImplementor actual = session.unwrap(SessionImplementor.class);
+        if (request.enabledOn() == actual) {
+            return;
+        }
+        String hibernateName = request.hibernateName();
+        FilterDefinition definition = factoryOf(session).getFilterDefinition(hibernateName);
+        Set<String> parameters = definition.getParameterNames();
+        if (parameters.size() != 1) {
+            throw new IllegalStateException("filter " + request.name() + ": the Hibernate filter " + hibernateName
+                    + " must have exactly one parameter, it has " + parameters.size());
+        }
+        if (session.getEnabledFilter(hibernateName) != null) {
+            throw new IllegalStateException("filter " + request.name() + ": the Hibernate filter " + hibernateName
+                    + " is already enabled, the URL cannot change it");
+        }
+        String parameter = parameters.iterator().next();
+        Class<?> type = definition.getParameterJdbcMapping(parameter).getJavaTypeDescriptor().getJavaTypeClass();
+        Object value = value(request, type);
+        session.enableFilter(hibernateName).setParameter(parameter, value);
+        request.enabledOn(actual);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                request.enabledOn(null);
+                if (actual.isOpen()) {
+                    actual.disableFilter(hibernateName);
+                }
+            }
+        });
+    }
+
+    private static Session sessionOfTheTransaction(HibernateFilterRequest<?> request) {
+        List<Session> sessions = new ArrayList<>();
+        for (Object resource : TransactionSynchronizationManager.getResourceMap().values()) {
+            if (resource instanceof EntityManagerHolder holder) {
+                sessions.add(holder.getEntityManager().unwrap(Session.class));
+            }
+        }
+        if (sessions.isEmpty()) {
+            throw new IllegalStateException("a Hibernate filter needs the EntityManager of the transaction: "
+                    + "the transaction must be a JpaTransactionManager transaction");
+        }
+        if (sessions.size() == 1) {
+            return sessions.get(0);
+        }
+        List<Session> defining = sessions.stream().filter(session -> defines(session, request.hibernateName())).toList();
+        if (defining.size() != 1) {
+            throw new IllegalStateException("filter " + request.name() + ": " + defining.size()
+                    + " EntityManagers of the transaction define the Hibernate filter " + request.hibernateName()
+                    + ", exactly one is needed");
+        }
+        return defining.get(0);
+    }
+
+    private static boolean defines(Session session, String hibernateName) {
         try {
-            for (Prepared filter : prepared) {
-                session.enableFilter(filter.request().hibernateName()).setParameter(filter.parameter(), filter.value());
-                filter.request().applied(true);
-                enabled.add(filter);
-            }
-            return reading.get();
-        } finally {
-            for (Prepared filter : enabled) {
-                session.disableFilter(filter.request().hibernateName());
-                filter.request().applied(false);
-            }
+            return factoryOf(session).getFilterDefinition(hibernateName) != null;
+        } catch (UnknownFilterException e) {
+            return false;
         }
     }
 
-    private static List<Prepared> prepare(List<HibernateFilterRequest<?>> requests, Session session) {
-        SessionFactoryImplementor factory = session.getSessionFactory().unwrap(SessionFactoryImplementor.class);
-        Map<String, Prepared> prepared = new LinkedHashMap<>();
-        for (HibernateFilterRequest<?> request : requests) {
-            String hibernateName = request.hibernateName();
-            FilterDefinition definition = factory.getFilterDefinition(hibernateName);
-            Set<String> parameters = definition.getParameterNames();
-            if (parameters.size() != 1) {
-                throw new IllegalStateException("filter " + request.name() + ": the Hibernate filter " + hibernateName
-                        + " must have exactly one parameter, it has " + parameters.size());
-            }
-            if (session.getEnabledFilter(hibernateName) != null || prepared.containsKey(hibernateName)) {
-                throw new IllegalStateException("filter " + request.name() + ": the Hibernate filter " + hibernateName
-                        + " is already enabled, the URL cannot change it");
-            }
-            String parameter = parameters.iterator().next();
-            Class<?> type = definition.getParameterJdbcMapping(parameter).getJavaTypeDescriptor().getJavaTypeClass();
-            prepared.put(hibernateName, new Prepared(request, parameter, value(request, type)));
-        }
-        return List.copyOf(prepared.values());
+    private static SessionFactoryImplementor factoryOf(Session session) {
+        return session.getSessionFactory().unwrap(SessionFactoryImplementor.class);
     }
 
     private static Object value(HibernateFilterRequest<?> request, Class<?> type) {

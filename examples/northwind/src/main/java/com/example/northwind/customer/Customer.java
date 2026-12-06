@@ -11,6 +11,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
 @Table(name = "customers")
@@ -28,6 +29,10 @@ public class Customer {
 
     @OneToMany(mappedBy = "customer")
     private List<Order> orders = new ArrayList<>();
+
+    @OneToMany(mappedBy = "customer")
+    @SQLRestriction("status = 'SHIPPED'")
+    private List<Order> shippedOrders = new ArrayList<>();
 
     @ManyToMany
     @JoinTable(
@@ -56,6 +61,10 @@ public class Customer {
 
     public List<Order> getOrders() {
         return orders;
+    }
+
+    public List<Order> getShippedOrders() {
+        return shippedOrders;
     }
 
     public List<CustomerDemographic> getDemographics() {

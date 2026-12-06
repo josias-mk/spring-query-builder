@@ -8,9 +8,7 @@ import io.github.mkjosias.querybuilder.computed.Computed;
 import io.github.mkjosias.querybuilder.computed.ComputedQuery;
 import io.github.mkjosias.querybuilder.computed.ComputedRelation;
 import io.github.mkjosias.querybuilder.declaration.CustomComputed;
-import io.github.mkjosias.querybuilder.declaration.CustomInclude;
 import io.github.mkjosias.querybuilder.error.UnknownParameterException;
-import io.github.mkjosias.querybuilder.include.IncludeQuery;
 import io.github.mkjosias.querybuilder.model.Order;
 import io.github.mkjosias.querybuilder.model.OrderDetail;
 import io.github.mkjosias.querybuilder.request.Parameters;
@@ -19,6 +17,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import io.github.mkjosias.querybuilder.path.PathModel;
 import org.junit.jupiter.api.Test;
 
 class ComputedValueTests {
@@ -28,27 +27,27 @@ class ComputedValueTests {
         private final List<Class<?>> bound = new ArrayList<>();
 
         @Override
-        public void bind(Class<?> type) {
-            bound.add(type);
+        public void bind(PathModel paths) {
+            bound.add(paths.type());
         }
     }
 
     private static final ComputedQuery PLAIN = new ComputedQuery() {};
 
-    private static CustomComputed<Order> value(String name) {
+    private static CustomComputed<Order, Object> value(String name) {
         return CustomComputed.of(name, PLAIN);
     }
 
-    private static final UrlQuery<Order> ORDERS = UrlQuery.of(Order.class)
-            .includable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Order.class)
+            .includables(
                     bind("customer"),
                     bind("details"),
                     value("details_count"),
                     value("quantity_total"))
-            .includable("details", value("max_quantity"), value("min_quantity"))
+            .includables("details", value("max_quantity"), value("min_quantity"))
             .build();
 
-    private static ParsedQuery<Order> read(UrlQuery<Order> query, String... keysAndValues) {
+    private static ParsedQuery<Order> read(UrlQueryDeclaration<Order> query, String... keysAndValues) {
         Map<String, List<String>> raw = new LinkedHashMap<>();
         for (int i = 0; i < keysAndValues.length; i += 2) {
             raw.put(keysAndValues[i], Arrays.asList(keysAndValues[i + 1]));
@@ -146,8 +145,8 @@ class ComputedValueTests {
 
     @Test
     void anUnknownValueIsSkippedWhenUnknownIncludesAreIgnored() {
-        UrlQuery<Order> lenient = UrlQuery.of(Order.class)
-                .includable(bind("details"), value("details_count"))
+        UrlQueryDeclaration<Order> lenient = UrlQuery.of(Order.class)
+                .includables(bind("details"), value("details_count"))
                 .ignoreUnknownIncludes()
                 .build();
 
@@ -161,7 +160,7 @@ class ComputedValueTests {
     void theQueryOfARootValueIsBoundToTheEntity() {
         Recording rule = new Recording();
 
-        UrlQuery.of(Order.class).includable(CustomComputed.<Order>of("n", rule)).build();
+        UrlQuery.of(Order.class).includables(CustomComputed.<Order, Object>of("n", rule)).build();
 
         assertThat(rule.bound).containsExactly(Order.class);
     }
@@ -171,8 +170,8 @@ class ComputedValueTests {
         Recording rule = new Recording();
 
         UrlQuery.of(Order.class)
-                .includable(bind("details"))
-                .includable("details", CustomComputed.<Order>of("n", rule))
+                .includables(bind("details"))
+                .includables("details", CustomComputed.<Order, Object>of("n", rule))
                 .build();
 
         assertThat(rule.bound).containsExactly(OrderDetail.class);
@@ -182,13 +181,13 @@ class ComputedValueTests {
     void aQueryThatRefusesItsEntityStopsTheDeclaration() {
         ComputedQuery refuses = new ComputedQuery() {
             @Override
-            public void bind(Class<?> type) {
+            public void bind(PathModel paths) {
                 throw new IllegalArgumentException("no such path");
             }
         };
 
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(CustomComputed.<Order>of("n", refuses))
+                        .includables(CustomComputed.<Order, Object>of("n", refuses))
                         .build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("no such path");
@@ -197,27 +196,17 @@ class ComputedValueTests {
     @Test
     void valuesOfARelationThatIsNotDeclaredAreRefusedWhenTheDeclarationIsBuilt() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable("details", value("max_quantity"))
+                        .includables("details", value("max_quantity"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("computations of an undeclared relation: details");
     }
 
     @Test
-    void valuesOfARelationOfYourOwnAreRefused() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(new CustomInclude<Order>("shipped", new IncludeQuery() {}))
-                        .includable("shipped", value("n"))
-                        .build())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("computations of a relation of your own: shipped");
-    }
-
-    @Test
     void onlyValuesCanBeDeclaredUnderARelation() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(bind("details"))
-                        .includable("details", bind("quantity")))
+                        .includables(bind("details"))
+                        .includables("details", bind("quantity")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("only computations can be declared under a relation: details");
     }
@@ -225,8 +214,8 @@ class ComputedValueTests {
     @Test
     void aValueDeclaredTwiceUnderTheSameRelationIsRefused() {
         assertThatThrownBy(() -> UrlQuery.of(Order.class)
-                        .includable(bind("details"))
-                        .includable("details", value("n"), value("n"))
+                        .includables(bind("details"))
+                        .includables("details", value("n"), value("n"))
                         .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("computation declared twice: details.n");
@@ -234,26 +223,26 @@ class ComputedValueTests {
 
     @Test
     void aValueAndARelationCannotShareAName() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).includable(value("details"), bind("details")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(value("details"), bind("details")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("include declared twice: details");
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).includable(bind("details"), value("details")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(bind("details"), value("details")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("include declared twice: details");
     }
 
     @Test
     void twoValuesCannotShareAName() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).includable(value("n"), value("n")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(value("n"), value("n")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("include declared twice: n");
     }
 
     @Test
     void aSameNameIsAllowedAtTheRootAndUnderARelation() {
-        UrlQuery<Order> query = UrlQuery.of(Order.class)
-                .includable(bind("details"), value("n"))
-                .includable("details", value("n"))
+        UrlQueryDeclaration<Order> query = UrlQuery.of(Order.class)
+                .includables(bind("details"), value("n"))
+                .includables("details", value("n"))
                 .build();
 
         ParsedQuery<Order> parsed = read(query, "include", "n,details,details.n");
@@ -264,10 +253,10 @@ class ComputedValueTests {
 
     @Test
     void anIncludeThatEndsOnAnAttributeIsRefusedWhenTheDeclarationIsBuilt() {
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).includable(bind("name", "customer.companyName")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(bind("name", "customer.companyName")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("an include must be a relation: name");
-        assertThatThrownBy(() -> UrlQuery.of(Order.class).includable(bind("freight")))
+        assertThatThrownBy(() -> UrlQuery.of(Order.class).includables(bind("freight")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("an include must be a relation: freight");
     }

@@ -1,5 +1,5 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.order.Order;
@@ -16,18 +16,18 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void firstFollowsTheSortOfTheQuery() {
-        JpaParsedQuery<Order> query = order();
+        ParsedQuery<Order> query = order();
 
-        Optional<Order> first = orders.findBy(query.where(), q -> q.sortBy(query.sort()).first());
+        Optional<Order> first = orders.findBy(Translator.of(query).filters(), q -> q.sortBy(Translator.of(query).sort()).first());
 
         assertThat(first).map(Order::getId).contains(12);
     }
 
     @Test
     void countIgnoresTheLoadingOfARelation() {
-        JpaParsedQuery<Order> query = order("include", "customer");
+        ParsedQuery<Order> query = order("include", "customer");
 
-        long total = orders.findBy(query.where(), q -> q.count());
+        long total = orders.findBy(Translator.of(query).filters(), q -> q.count());
 
         assertThat(total).isEqualTo(12);
         assertThat(Database.sql()).singleElement().satisfies(sql -> assertThat(sql).doesNotContain("join"));
@@ -35,9 +35,9 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void countIgnoresTheLoadingOfAList() {
-        JpaParsedQuery<Order> query = order("include", "details");
+        ParsedQuery<Order> query = order("include", "details");
 
-        long total = orders.findBy(query.where(), q -> q.count());
+        long total = orders.findBy(Translator.of(query).filters(), q -> q.count());
 
         assertThat(total).isEqualTo(12);
         assertThat(Database.sql()).singleElement().satisfies(sql -> assertThat(sql).doesNotContain("join"));
@@ -45,11 +45,11 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void existsIgnoresTheLoadingOfARelation() {
-        JpaParsedQuery<Order> known = order("include", "customer", "filter[customer]", "HANAR");
-        JpaParsedQuery<Order> unknown = order("include", "customer", "filter[customer]", "UNKNOWN");
+        ParsedQuery<Order> known = order("include", "customer", "filter[customer]", "HANAR");
+        ParsedQuery<Order> unknown = order("include", "customer", "filter[customer]", "UNKNOWN");
 
-        boolean knownExists = orders.findBy(known.where(), q -> q.exists());
-        boolean unknownExists = orders.findBy(unknown.where(), q -> q.exists());
+        boolean knownExists = orders.findBy(Translator.of(known).filters(), q -> q.exists());
+        boolean unknownExists = orders.findBy(Translator.of(unknown).filters(), q -> q.exists());
 
         assertThat(knownExists).isTrue();
         assertThat(unknownExists).isFalse();
@@ -57,9 +57,9 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void anEntityPageWithAnIncludeHasTheRightTotal() {
-        JpaParsedQuery<Order> query = order("include", "customer");
+        ParsedQuery<Order> query = order("include", "customer");
 
-        Page<Order> page = orders.findBy(query.where(), q -> q.sortBy(query.sort()).page(PageRequest.of(0, 3)));
+        Page<Order> page = orders.findBy(Translator.of(query).filters(), q -> q.sortBy(Translator.of(query).sort()).page(PageRequest.of(0, 3)));
 
         assertThat(page.getTotalElements()).isEqualTo(12);
         assertThat(orderIdsOf(page.getContent())).containsExactly(12, 11, 10);
@@ -68,10 +68,10 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void aProjectedPageHasTheRightTotal() {
-        JpaParsedQuery<Order> query = order();
+        ParsedQuery<Order> query = order();
 
         Page<OrderSummary> page = orders.findBy(
-                query.where(), q -> q.as(OrderSummary.class).sortBy(query.sort()).page(PageRequest.of(0, 3)));
+                Translator.of(query).filters(), q -> q.as(OrderSummary.class).sortBy(Translator.of(query).sort()).page(PageRequest.of(0, 3)));
 
         assertThat(page.getTotalElements()).isEqualTo(12);
         assertThat(page.getContent()).extracting(OrderSummary::getId).containsExactly(12, 11, 10);
@@ -79,10 +79,10 @@ class FluentQueryTests extends IntegrationTestBase {
 
     @Test
     void aProjectedPageIgnoresTheLoadingOfARelation() {
-        JpaParsedQuery<Order> query = order("include", "customer");
+        ParsedQuery<Order> query = order("include", "customer");
 
         Page<OrderSummary> page = orders.findBy(
-                query.where(), q -> q.as(OrderSummary.class).sortBy(query.sort()).page(PageRequest.of(0, 3)));
+                Translator.of(query).filters(), q -> q.as(OrderSummary.class).sortBy(Translator.of(query).sort()).page(PageRequest.of(0, 3)));
 
         assertThat(page.getTotalElements()).isEqualTo(12);
         assertThat(page.getContent()).hasSize(3);

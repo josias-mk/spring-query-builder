@@ -1,5 +1,5 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.employee.Employee;
@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 class IncludeSingleTests extends IntegrationTestBase {
 
     private List<Order> found(String... keysAndValues) {
-        JpaParsedQuery<Order> query = order(keysAndValues);
-        return orders.findAll(query.where(), query.sort());
+        ParsedQuery<Order> query = order(keysAndValues);
+        return orders.findAll(Translator.of(query).filters(), Translator.of(query).sort());
     }
 
     @Test
@@ -67,9 +67,9 @@ class IncludeSingleTests extends IntegrationTestBase {
 
     @Test
     void aSelfReferenceIsLoadedLikeAnyOtherRelation() {
-        JpaParsedQuery<Employee> query = read(Queries.EMPLOYEES, "include", "manager");
+        ParsedQuery<Employee> query = read(Queries.EMPLOYEES, "include", "manager");
 
-        List<Employee> result = repository(Employee.class).findAll(query.where(), query.sort());
+        List<Employee> result = repository(Employee.class).findAll(Translator.of(query).filters(), Translator.of(query).sort());
 
         assertThat(result).hasSize(5);
         assertThat(result).allMatch(employee -> Hibernate.isInitialized(employee.getManager()));

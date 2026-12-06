@@ -1,5 +1,7 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.order.Order;
@@ -9,12 +11,14 @@ import java.util.List;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 class IncludeNestedTests extends IntegrationTestBase {
 
     private List<Order> found(String... keysAndValues) {
-        JpaParsedQuery<Order> query = order(keysAndValues);
-        return orders.findAll(query.where(), query.sort());
+        ParsedQuery<Order> query = order(keysAndValues);
+        return orders.findAll(Translator.of(query).filters(), Translator.of(query).sort());
     }
 
     @Test
@@ -30,31 +34,50 @@ class IncludeNestedTests extends IntegrationTestBase {
     }
 
     @Test
-    void aNestedRelationThroughAListIsLoadedWithThePage() {
+    void aRelationOfAListCostsOneQueryPerLevelForThePage() {
         Page<Order> page = orderPage(0, 4, "include", "details_product", "sort", "order_date");
 
         assertThat(orderIdsOf(page.getContent())).containsExactly(1, 2, 3, 4);
-        assertThat(page.getContent()).allMatch(order -> Hibernate.isInitialized(order.getDetails()));
-        assertThat(page.getContent()).flatExtracting(Order::getDetails)
-                .allMatch(detail -> Hibernate.isInitialized(detail.getProduct()));
-        assertThat(Database.statements()).isEqualTo(2);
+        assertThat(page.getContent())
+                .extracting(order -> order.getDetails().stream().map(detail -> detail.getProduct().getName()).sorted().toList())
+                .containsExactly(List.of("Chai", "Ikura"), List.of("Carnarvon Tigers", "Chang", "Konbu"), List.of("Aniseed Syrup"),
+                        List.of("Chai", "Soy Sauce"));
+        assertThat(Database.statements()).isEqualTo(4);
     }
 
     @Test
-    void aRelationThreeLevelsDeepIsLoadedWithThePage() {
+    void aNameWithADotLoadsTheRelationOfAList() {
+        UrlQueryDeclaration<Order> declaration = UrlQuery.of(Jpa.model(Order.class))
+                .includables(
+                        UrlQuery.bind("details"),
+                        UrlQuery.bind("details.product"))
+                .build();
+        ParsedQuery<Order> query = read(declaration, "include", "details.product");
+
+        Page<Order> page = orders.findAll(Translator.of(query).filters(), PageRequest.of(0, 4, Sort.by("id")));
+
+        assertThat(query.includes("details")).isTrue();
+        assertThat(page.getContent())
+                .extracting(order -> order.getDetails().stream().map(detail -> detail.getProduct().getName()).sorted().toList())
+                .containsExactly(List.of("Chai", "Ikura"), List.of("Carnarvon Tigers", "Chang", "Konbu"), List.of("Aniseed Syrup"),
+                        List.of("Chai", "Soy Sauce"));
+        assertThat(Database.statements()).isEqualTo(4);
+    }
+
+    @Test
+    void aRelationThreeLevelsDeepCostsOneQueryPerLevel() {
         Page<Order> page = orderPage(0, 4, "include", "details_product_category", "sort", "order_date");
 
         assertThat(page.getContent()).flatExtracting(Order::getDetails)
-                .allMatch(detail -> Hibernate.isInitialized(detail.getProduct().getCategory()));
-        assertThat(Database.statements()).isEqualTo(2);
+                .extracting(detail -> detail.getProduct().getCategory().getName())
+                .doesNotContainNull();
+        assertThat(Database.statements()).isEqualTo(5);
     }
 
     @Test
-    void severalPathsThatShareAPrefixShareTheirJoin() {
-        Page<Order> page = orderPage(0, 4, "include", "details,details_product,details_product_category", "sort", "order_date");
+    void thePageQueryJoinsNoList() {
+        orderPage(0, 4, "include", "details,details_product,details_product_category", "sort", "order_date");
 
-        assertThat(page.getContent()).flatExtracting(Order::getDetails)
-                .allMatch(detail -> Hibernate.isInitialized(detail.getProduct().getCategory()));
-        assertThat(Database.sql().get(0).split("join order_details", -1)).hasSize(2);
+        assertThat(Database.sql().get(0)).doesNotContain("order_details");
     }
 }

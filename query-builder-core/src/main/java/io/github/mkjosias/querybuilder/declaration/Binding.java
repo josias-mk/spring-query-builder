@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record Binding(String name, String path)
-        implements Filterable<Object>, Sortable<Object>, Includable<Object>, Selectable<Object> {
+        implements Filterable<Object, Object>, Sortable<Object, Object>, Includable<Object, Object>, Selectable<Object> {
 
     public Binding {
         Objects.requireNonNull(name, "name");

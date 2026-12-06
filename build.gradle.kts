@@ -27,7 +27,9 @@ subprojects {
 val published = mapOf(
     "query-builder-core" to "The declaration, the conditions and the validation of what a URL may ask (filter, sort, include, fields), without any database.",
     "query-builder-jpa" to "Turns the reading of a URL into a Spring Data JPA Specification and Sort.",
+    "query-builder-jooq" to "Turns the reading of a URL into a jOOQ Condition, sort fields and selected fields.",
     "query-builder-web" to "Gives a Spring MVC controller the reading of the URL as an argument.",
+    "query-builder-openapi" to "Describes the filters, sorts, relations and columns a URL may ask in the OpenAPI document of springdoc.",
 )
 
 published.forEach { (module, description) ->

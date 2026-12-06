@@ -47,11 +47,11 @@ class CustomerControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
-    void anIncludeOfTheApplicationLoadsAListWithItsOwnCondition() throws Exception {
+    void aRelationRestrictedInTheEntityLoadsOnlyItsRows() throws Exception {
         DocumentContext json = answer(200, "/customers", "include", "shipped_orders", "paginate", "3");
 
-        List<Integer> fruit = json.read("$.content[?(@.id=='FRUIT')].orders[*].id");
-        List<Integer> bonap = json.read("$.content[?(@.id=='BONAP')].orders[*].id");
+        List<Integer> fruit = json.read("$.content[?(@.id=='FRUIT')].shippedOrders[*].id");
+        List<Integer> bonap = json.read("$.content[?(@.id=='BONAP')].shippedOrders[*].id");
         assertThat(CustomerControllerIntegrationTests.<String>column(json, "id")).containsExactly("FRUIT", "ALFKI", "BONAP");
         assertThat(fruit).containsExactlyInAnyOrder(7, 8);
         assertThat(bonap).containsExactly(3);

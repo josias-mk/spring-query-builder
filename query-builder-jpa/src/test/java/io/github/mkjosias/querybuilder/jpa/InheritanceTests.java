@@ -1,5 +1,5 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.product.PerishableProduct;
@@ -16,15 +16,15 @@ import org.springframework.data.domain.PageRequest;
 class InheritanceTests extends IntegrationTestBase {
 
     private List<PerishableProduct> perishables(String... keysAndValues) {
-        JpaParsedQuery<PerishableProduct> query = read(Queries.PERISHABLES, keysAndValues);
-        return repository(PerishableProduct.class).findAll(query.where(), query.sort());
+        ParsedQuery<PerishableProduct> query = read(Queries.PERISHABLES, keysAndValues);
+        return repository(PerishableProduct.class).findAll(Translator.of(query).filters(), Translator.of(query).sort());
     }
 
     @Test
     void aQueryOnTheBaseEntityReturnsEveryKind() {
-        JpaParsedQuery<Product> query = read(Queries.PRODUCTS);
+        ParsedQuery<Product> query = read(Queries.PRODUCTS);
 
-        List<Product> products = repository(Product.class).findAll(query.where(), query.sort());
+        List<Product> products = repository(Product.class).findAll(Translator.of(query).filters(), Translator.of(query).sort());
 
         assertThat(products).hasSize(8);
         assertThat(products).filteredOn(product -> product instanceof PerishableProduct)
@@ -49,9 +49,9 @@ class InheritanceTests extends IntegrationTestBase {
 
     @Test
     void anInheritedSingleRelationIsLoadedWithThePageOfASubEntity() {
-        JpaParsedQuery<PerishableProduct> query = read(Queries.PERISHABLES, "include", "category");
+        ParsedQuery<PerishableProduct> query = read(Queries.PERISHABLES, "include", "category");
 
-        Page<PerishableProduct> page = repository(PerishableProduct.class).findAll(query.where(), PageRequest.of(0, 2, query.sort()));
+        Page<PerishableProduct> page = repository(PerishableProduct.class).findAll(Translator.of(query).filters(), PageRequest.of(0, 2, Translator.of(query).sort()));
 
         assertThat(page.getTotalElements()).isEqualTo(3);
         assertThat(page.getContent()).extracting(Product::getId).containsExactly(7, 4);
@@ -64,7 +64,7 @@ class InheritanceTests extends IntegrationTestBase {
         List<PerishableProduct> result = perishables("include", "category,tags");
 
         assertThat(result).extracting(Product::getId).containsExactly(7, 4, 5);
-        assertThat(result).allMatch(product -> Hibernate.isInitialized(product.getTags()));
-        assertThat(Database.statements()).isEqualTo(1);
+        assertThat(result).allMatch(product -> !product.getTags().isEmpty());
+        assertThat(Database.statements()).isEqualTo(2);
     }
 }

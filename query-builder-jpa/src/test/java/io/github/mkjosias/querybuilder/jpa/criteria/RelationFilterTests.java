@@ -1,5 +1,5 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
-
+import io.github.mkjosias.querybuilder.jpa.Translator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.employee.Employee;
@@ -48,29 +48,24 @@ class RelationFilterTests extends IntegrationTestBase {
 
     @Test
     void aFilterThroughAListKeepsTheOrdersThatHoldTheValue() {
-        assertThat(orderIds("filter[product]", "Chai")).containsExactlyInAnyOrder(1, 4, 7, 11);
+        assertThat(orderIds("filter[product][some]", "Chai")).containsExactlyInAnyOrder(1, 4, 7, 11);
     }
 
     @Test
     void aFilterThroughAListReturnsEachOrderOnce() {
-        assertThat(orderIds("filter[category]", "Seafood")).containsExactlyInAnyOrder(1, 2, 5, 8, 9, 12);
-    }
-
-    @Test
-    void twoFiltersThroughTheSameListMayBeMetByDifferentRowsOfTheList() {
-        assertThat(orderIds("filter[product]", "Chai", "filter[category]", "Seafood")).containsExactly(1);
+        assertThat(orderIds("filter[category][some]", "Seafood")).containsExactlyInAnyOrder(1, 2, 5, 8, 9, 12);
     }
 
     @Test
     void aFilterThroughAManyToManyReturnsEachCustomerOnce() {
-        assertThat(customerIds("filter[demographic]", "RETAIL,WHOLE")).containsExactlyInAnyOrder("ALFKI", "BONAP", "ERNSH", "FRUIT");
+        assertThat(customerIds("filter[demographic][some]", "RETAIL,WHOLE")).containsExactlyInAnyOrder("ALFKI", "BONAP", "ERNSH", "FRUIT");
     }
 
     @Test
     void aFilterThroughAManyToManyReturnsEachEmployeeOnce() {
-        var query = read(Queries.EMPLOYEES, "filter[territory]", "Boston,New York");
+        var query = read(Queries.EMPLOYEES, "filter[territory][some]", "Boston,New York");
 
-        List<Integer> ids = repository(Employee.class).findAll(query.where(), query.sort()).stream()
+        List<Integer> ids = repository(Employee.class).findAll(Translator.of(query).filters(), Translator.of(query).sort()).stream()
                 .map(Employee::getId)
                 .toList();
 

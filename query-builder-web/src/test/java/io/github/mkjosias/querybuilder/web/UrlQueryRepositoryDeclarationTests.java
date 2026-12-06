@@ -1,14 +1,17 @@
 package io.github.mkjosias.querybuilder.web;
-
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.mkjosias.querybuilder.Declaration;
 import io.github.mkjosias.querybuilder.error.UrlQueryException;
-import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import io.github.mkjosias.querybuilder.web.model.Order;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -52,28 +55,27 @@ class UrlQueryRepositoryDeclarationTests {
         MockMvc mvc = mvc(Single.class);
         mvc.perform(get("/orders").param("sort", "total"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=total: ASC"));
+                .andExpect(content().string("sort=total: ASC, NULLS_LAST"));
         mvc.perform(get("/orders").param("sort", "status"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string("sort=status"));
     }
 
     @Test
-    void aMethodOfTheRepositoryNamedLikeTheParameterDeclaresTheQuery() throws Exception {
+    void anAnnotatedMethodOfTheRepositoryDeclaresANamedQuery() throws Exception {
         MockMvc mvc = mvc(Single.class);
         mvc.perform(get("/partner/orders").param("sort", "placed_at"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=placedAt: ASC"));
+                .andExpect(content().string("sort=placedAt: ASC, NULLS_LAST"));
         mvc.perform(get("/partner/orders").param("sort", "total"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void aNamedDeclarationAbsentFromTheRepositoryFailsWithTheNameAndTheEntity() {
-        MockMvc mvc = mvc(Single.class);
-        assertThatThrownBy(() -> mvc.perform(get("/unknown/orders")))
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .rootCause()
+    void aNamedDeclarationAbsentFromTheRepositoryStopsTheStartupWithTheEndpoint() {
+        assertThatThrownBy(() -> mvc(Unknown.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("UnknownController.unknown()")
                 .hasMessageContaining("no declaration named 'nope'")
                 .hasMessageContaining(Order.class.getName());
     }
@@ -83,37 +85,66 @@ class UrlQueryRepositoryDeclarationTests {
         MockMvc mvc = mvc(PrimaryAmongTwo.class);
         mvc.perform(get("/orders").param("sort", "status"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("sort=status: ASC"));
+                .andExpect(content().string("sort=status: ASC, NULLS_LAST"));
         mvc.perform(get("/orders").param("sort", "total"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void ofTwoRepositoriesForOneEntityWithoutPrimaryTheFirstRegisteredDeclaresTheQuery() throws Exception {
-        MockMvc mvc = mvc(FirstAmongTwo.class);
-        mvc.perform(get("/orders").param("sort", "total"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("sort=total: ASC"));
-        mvc.perform(get("/orders").param("sort", "status"))
-                .andExpect(status().isBadRequest());
+    void twoRepositoriesWithAUrlQueryForOneEntityWithoutPrimaryStopTheStartup() {
+        assertThatThrownBy(() -> mvc(FirstAmongTwo.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("two repositories for")
+                .hasMessageContaining("orders")
+                .hasMessageContaining("auditOrders")
+                .hasMessageContaining("@Primary");
     }
 
     @Test
-    void theMethodOfTheControllerWinsOverTheRepository() throws Exception {
-        MockMvc mvc = mvc(ControllerAndRepository.class);
-        mvc.perform(get("/orders").param("sort", "status"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("sort=status: ASC"));
-        mvc.perform(get("/orders").param("sort", "total"))
-                .andExpect(status().isBadRequest());
+    void aMethodNamedLikeTheParameterWithoutTheAnnotationIsNotADeclaration() {
+        assertThatThrownBy(() -> mvc(Audit.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("AuditController.audit()")
+                .hasMessageContaining("no declaration named 'audit'");
     }
 
     @Test
-    void aRepositoryMethodThatDoesNotReturnAJpaUrlQueryIsNotADeclaration() {
-        MockMvc mvc = mvc(WrongReturnType.class);
-        assertThatThrownBy(() -> mvc.perform(get("/orders")))
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .rootCause()
+    void twoDeclarationsWithoutNameForOneEntityStopTheStartup() {
+        assertThatThrownBy(() -> mvc(ControllerAndRepository.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("two declarations without name for " + Order.class.getName())
+                .hasMessageContaining("declare()")
+                .hasMessageContaining("orders.urlQuery()");
+    }
+
+    @Test
+    void twoDeclarationsWithTheSameNameForOneEntityStopTheStartup() {
+        assertThatThrownBy(() -> mvc(SameNameTwice.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("two declarations named 'partner' for " + Order.class.getName());
+    }
+
+    @Test
+    void aDeclarationThatCannotBeBuiltStopsTheStartupWithItsMethod() {
+        assertThatThrownBy(() -> mvc(BrokenDeclaration.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("broken()")
+                .hasMessageContaining("filter declared twice: status");
+    }
+
+    @Test
+    void anAnnotatedMethodThatTakesAnArgumentStopsTheStartup() {
+        assertThatThrownBy(() -> mvc(MethodWithArgument.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("withArgument()")
+                .hasMessageContaining("must take no argument and return a UrlQueryDeclaration");
+    }
+
+    @Test
+    void aRepositoryMethodThatDoesNotReturnAUrlQueryIsNotADeclaration() {
+        assertThatThrownBy(() -> mvc(WrongReturnType.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OrdersController.orders()")
                 .hasMessageContaining("no declaration named ''");
     }
 
@@ -128,19 +159,24 @@ class UrlQueryRepositoryDeclarationTests {
 
     interface OrderRepository {
 
-        default JpaUrlQuery<Order> urlQuery() {
-            return JpaUrlQuery.of(Order.class).sortable(bind("total")).build();
+        default UrlQueryDeclaration<Order> urlQuery() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("total")).build();
         }
 
-        default JpaUrlQuery<Order> partner() {
-            return JpaUrlQuery.of(Order.class).sortable(bind("placed_at")).build();
+        @Declaration("partner")
+        default UrlQueryDeclaration<Order> partner() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("placed_at")).build();
+        }
+
+        default UrlQueryDeclaration<Order> audit() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("status")).build();
         }
     }
 
     interface AuditOrderRepository {
 
-        default JpaUrlQuery<Order> urlQuery() {
-            return JpaUrlQuery.of(Order.class).sortable(bind("status")).build();
+        default UrlQueryDeclaration<Order> urlQuery() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("status")).build();
         }
     }
 
@@ -219,6 +255,64 @@ class UrlQueryRepositoryDeclarationTests {
     }
 
     @Configuration
+    @Import(Single.class)
+    static class SameNameTwice {
+
+        @Bean
+        PartnerDeclaration partnerDeclaration() {
+            return new PartnerDeclaration();
+        }
+    }
+
+    @Configuration
+    @Import(Web.class)
+    static class BrokenDeclaration {
+
+        @Bean
+        Broken broken() {
+            return new Broken();
+        }
+    }
+
+    @Configuration
+    @Import(Web.class)
+    static class MethodWithArgument {
+
+        @Bean
+        WithArgument withArgument() {
+            return new WithArgument();
+        }
+    }
+
+    static class PartnerDeclaration {
+
+        @Declaration("partner")
+        UrlQueryDeclaration<Order> partner() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("total")).build();
+        }
+    }
+
+    static class Broken {
+
+        @Declaration("broken")
+        UrlQueryDeclaration<Order> broken() {
+            return UrlQuery.of(Jpa.model(Order.class))
+                    .filterables(
+                            bind("status"),
+                            bind("status", "total"))
+                    .build();
+        }
+    }
+
+    static class WithArgument {
+
+        @Declaration("with_argument")
+        UrlQueryDeclaration<Order> withArgument(String name) {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind(name)).build();
+        }
+    }
+
+    @Configuration
     @Import(Web.class)
     static class ControllerAndRepository {
 
@@ -238,8 +332,8 @@ class UrlQueryRepositoryDeclarationTests {
     static class WrongReturnType {
 
         @Bean
-        Controller controller() {
-            return new Controller();
+        OrdersController controller() {
+            return new OrdersController();
         }
 
         @Bean
@@ -252,18 +346,60 @@ class UrlQueryRepositoryDeclarationTests {
     static class Controller {
 
         @GetMapping("/orders")
-        String orders(JpaParsedQuery<Order> query) {
-            return "sort=" + query.sort();
+        String orders(ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
         }
 
         @GetMapping("/partner/orders")
-        String partner(@UrlQuery("partner") JpaParsedQuery<Order> query) {
-            return "sort=" + query.sort();
+        String partner(@Declaration("partner") ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
         }
+    }
+
+    @RestController
+    static class OrdersController {
+
+        @GetMapping("/orders")
+        String orders(ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
+        }
+    }
+
+    @RestController
+    static class UnknownController {
 
         @GetMapping("/unknown/orders")
-        String unknown(@UrlQuery("nope") JpaParsedQuery<Order> query) {
-            return "sort=" + query.sort();
+        String unknown(@Declaration("nope") ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
+        }
+    }
+
+    @RestController
+    static class AuditController {
+
+        @GetMapping("/audit/orders")
+        String audit(@Declaration("audit") ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
+        }
+    }
+
+    @Configuration
+    @Import(Single.class)
+    static class Unknown {
+
+        @Bean
+        UnknownController unknownController() {
+            return new UnknownController();
+        }
+    }
+
+    @Configuration
+    @Import(Single.class)
+    static class Audit {
+
+        @Bean
+        AuditController auditController() {
+            return new AuditController();
         }
     }
 
@@ -271,13 +407,13 @@ class UrlQueryRepositoryDeclarationTests {
     static class DeclaringController {
 
         @GetMapping("/orders")
-        String orders(JpaParsedQuery<Order> query) {
-            return "sort=" + query.sort();
+        String orders(ParsedQuery<Order> query) {
+            return "sort=" + Translator.of(query).sort();
         }
 
-        @UrlQueryDeclaration
-        void declare(JpaUrlQuery.Builder<Order> urlQuery) {
-            urlQuery.sortable(bind("status"));
+        @Declaration
+        UrlQueryDeclaration<Order> declare() {
+            return UrlQuery.of(Jpa.model(Order.class)).sortables(bind("status")).build();
         }
     }
 

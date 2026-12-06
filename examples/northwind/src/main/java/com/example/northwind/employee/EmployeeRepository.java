@@ -1,27 +1,29 @@
 package com.example.northwind.employee;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
 
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface EmployeeRepository extends JpaRepository<Employee, Integer>, JpaSpecificationExecutor<Employee> {
 
-    default JpaUrlQuery<Employee> urlQuery() {
+    default UrlQueryDeclaration<Employee> urlQuery() {
         Specification<Employee> noManager = (employee, query, cb) -> cb.isNull(employee.get("manager"));
-        return JpaUrlQuery.of(Employee.class)
-                .filterable(
+        return UrlQuery.of(Jpa.model(Employee.class))
+                .filterables(
                     bind("last_name"),
                     bind("manager", "manager.lastName"),
                     bind("territory", "territories.name"),
                     custom("no_manager", (Boolean none) -> none ? noManager : Specification.not(noManager)))
-                .sortable(
+                .sortables(
                     bind("last_name"), 
                     bind("hire_date"))
-                .includable(
+                .includables(
                     bind("manager"), 
                     bind("subordinates"), 
                     bind("territories"))

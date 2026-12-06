@@ -25,6 +25,22 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
+    void theFrenchOrdersAboveAFreightOf20AreReadThroughTheCustomerAndPaged() throws Exception {
+        DocumentContext first = answer(200, "/orders",
+                "filter[country]", "France", "filter[freight][gt]", "20", "include", "customer", "sort", "-order_date", "paginate", "2");
+
+        assertThat(ids(first)).containsExactly(12, 8);
+        assertThat(first.<List<String>>read("$.content[*].customer.id")).containsExactly("BONAP", "FRUIT");
+        assertThat(number(first, "totalElements")).isEqualTo(3);
+
+        DocumentContext second = answer(200, "/orders",
+                "filter[country]", "France", "filter[freight][gt]", "20", "include", "customer", "sort", "-order_date", "paginate", "2",
+                "page", "2");
+
+        assertThat(ids(second)).containsExactly(7);
+    }
+
+    @Test
     void aListRelationIsLoadedForTheRowsOfThePage() throws Exception {
         DocumentContext json = answer(200, "/orders", "include", "details", "sort", "order_date");
 
@@ -56,11 +72,32 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
+    void aTextEqualityIgnoresTheCase() throws Exception {
+        DocumentContext json = answer(200, "/orders", "filter[country]", "france");
+
+        assertThat(ids(json)).containsExactlyInAnyOrder(3, 4, 7, 8, 9, 12);
+        assertThat(number(json, "totalElements")).isEqualTo(6);
+        assertThat(ids(answer(200, "/orders", "filter[country][exact]", "France"))).containsExactlyInAnyOrder(3, 4, 7, 8, 9, 12);
+    }
+
+    @Test
     void theClientChoosesTheComparisonInTheUrl() throws Exception {
         assertThat(ids(answer(200, "/orders", "filter[freight][gt]", "30"))).containsExactlyInAnyOrder(2, 5, 8, 10, 12);
         assertThat(ids(answer(200, "/orders", "filter[order_date][gte]", "2026-06-01"))).containsExactlyInAnyOrder(10, 11, 12);
         assertThat(ids(answer(200, "/orders", "filter[order_date][between]", "2026-02-01,2026-03-31")))
                 .containsExactlyInAnyOrder(2, 3, 4, 5);
+    }
+
+    @Test
+    void betweenWithTheBoundsReversedIsRefusedWith422() throws Exception {
+        DocumentContext json = answer(422, "/orders", "filter[order_date][between]", "2026-03-31,2026-02-01");
+
+        assertThat(json.read("$.detail", String.class)).isEqualTo("expected from before to: 2026-03-31,2026-02-01");
+    }
+
+    @Test
+    void theSpacesAroundAValueAreRemoved() throws Exception {
+        assertThat(ids(answer(200, "/orders", "filter[status][in]", "NEW, CANCELLED"))).containsExactlyInAnyOrder(4, 6, 9, 12);
     }
 
     @Test
@@ -92,7 +129,9 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     void aHibernateFilterOfTheEntityIsDrivenByTheUrlAndStopsWithTheRequest() throws Exception {
         assertThat(ids(answer(200, "/orders", "filter[min_freight]", "20")))
                 .containsExactlyInAnyOrder(1, 2, 5, 7, 8, 10, 12);
+        assertThat(answer(200, "/orders", "filter[min_freight]", "20").<Integer>read("$.totalElements")).isEqualTo(7);
         assertThat(ids(answer(200, "/orders"))).hasSize(12);
+        assertThat(answer(200, "/orders").<Integer>read("$.totalElements")).isEqualTo(12);
         assertThat(answer(422, "/orders", "filter[min_freight]", "much").read("$.parameter", String.class))
                 .isEqualTo("filter.min_freight");
         answer(404, "/orders/3", "filter[min_freight]", "20");
@@ -104,7 +143,9 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     @Test
     void aQueryOfTheApplicationIsAFilter() throws Exception {
         assertThat(ids(answer(200, "/orders", "filter[place]", "France:Lyon"))).containsExactlyInAnyOrder(7, 8, 9);
-        assertThat(answer(422, "/orders", "filter[place]", "Lyon").read("$.parameter", String.class)).isEqualTo("filter.place");
+        DocumentContext refused = answer(422, "/orders", "filter[place]", "Lyon");
+        assertThat(refused.read("$.parameter", String.class)).isEqualTo("filter.place");
+        assertThat(refused.read("$.detail", String.class)).isEqualTo("expected country:city, for example France:Lyon");
     }
 
     @Test
@@ -141,8 +182,9 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     void anUnreadableValueIsRefusedWith422() throws Exception {
         assertThat(answer(422, "/orders", "filter[order_date][gte]", "yesterday").read("$.parameter", String.class))
                 .isEqualTo("filter.order_date");
-        assertThat(answer(422, "/orders", "filter[status]", "LOST").read("$.parameter", String.class))
-                .isEqualTo("filter.status");
+        DocumentContext unknownStatus = answer(422, "/orders", "filter[status]", "LOST");
+        assertThat(unknownStatus.read("$.parameter", String.class)).isEqualTo("filter.status");
+        assertThat(unknownStatus.read("$.detail", String.class)).isEqualTo("unreadable value: LOST");
     }
 
     @Test

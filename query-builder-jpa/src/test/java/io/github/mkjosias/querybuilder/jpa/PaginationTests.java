@@ -70,14 +70,14 @@ class PaginationTests extends IntegrationTestBase {
 
         assertThat(page.getTotalElements()).isEqualTo(12);
         assertThat(page.getContent()).hasSize(5);
-        assertThat(page.getContent()).allMatch(order -> Hibernate.isInitialized(order.getDetails()));
-        assertThat(Database.statements()).isEqualTo(2);
+        assertThat(page.getContent()).allMatch(order -> !order.getDetails().isEmpty());
+        assertThat(Database.statements()).isEqualTo(3);
         assertThat(Database.sql()).filteredOn(PaginationTests::isCount).singleElement().satisfies(sql -> assertThat(sql).doesNotContain("join"));
     }
 
     @Test
     void aFilterThroughAListCountsEachOrderOnce() {
-        Page<Order> page = orderPage(0, 10, "filter[category]", "Seafood");
+        Page<Order> page = orderPage(0, 10, "filter[category][some]", "Seafood");
 
         assertThat(page.getTotalElements()).isEqualTo(6);
         assertThat(orderIdsOf(page.getContent())).containsExactlyInAnyOrder(1, 2, 5, 8, 9, 12);
@@ -85,7 +85,7 @@ class PaginationTests extends IntegrationTestBase {
 
     @Test
     void aFilterThroughAListCountsEachOrderOnceWhenThePageIsFull() {
-        Page<Order> page = orderPage(0, 4, "filter[category]", "Seafood");
+        Page<Order> page = orderPage(0, 4, "filter[category][some]", "Seafood");
 
         assertThat(page.getTotalElements()).isEqualTo(6);
         assertThat(page.getContent()).hasSize(4);
@@ -93,7 +93,7 @@ class PaginationTests extends IntegrationTestBase {
 
     @Test
     void aFilterThroughAListAndASortOnARelationKeepTheFullPage() {
-        Page<Order> page = orderPage(0, 4, "filter[category]", "Seafood", "sort", "company,order_date");
+        Page<Order> page = orderPage(0, 4, "filter[category][some]", "Seafood", "sort", "company,order_date");
 
         assertThat(page.getTotalElements()).isEqualTo(6);
         assertThat(orderIdsOf(page.getContent())).containsExactly(8, 9, 1, 2);

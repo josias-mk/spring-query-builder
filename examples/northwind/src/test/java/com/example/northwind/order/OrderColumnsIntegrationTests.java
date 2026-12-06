@@ -82,8 +82,21 @@ class OrderColumnsIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
-    void withoutFieldsTheEndpointAsksForThem() throws Exception {
-        answer(400, "/orders/columns");
+    void withoutFieldsEveryDeclaredColumnIsRead() throws Exception {
+        Map<String, Object> row = answer(200, "/orders/columns", "filter[status]", "SHIPPED", "sort", "order_date", "paginate", "1")
+                .read("$[0]");
+
+        assertThat(row.keySet()).containsExactly("id", "order_date", "shipped_date", "freight", "status");
+    }
+
+    @Test
+    void withoutFieldsAComputedValueComesAfterEveryDeclaredColumn() throws Exception {
+        Map<String, Object> row = answer(
+                        200, "/orders/columns", "include", "details_count", "filter[status]", "SHIPPED", "sort", "order_date",
+                        "paginate", "1")
+                .read("$[0]");
+
+        assertThat(row.keySet()).containsExactly("id", "order_date", "shipped_date", "freight", "status", "details_count");
     }
 
     @Test

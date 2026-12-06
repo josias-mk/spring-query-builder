@@ -2,23 +2,25 @@ package com.example.northwind.order;
 
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
 import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.hibernateFilter;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.includable;
+import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.hibernateFilter;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
+interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order>, FreightTotals {
 
-    default JpaUrlQuery<Order> urlQuery() {
+    default UrlQueryDeclaration<Order> urlQuery() {
         Specification<Order> shipped = (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.SHIPPED);
-        return JpaUrlQuery.of(Order.class)
-                .filterable(
+        return UrlQuery.of(Jpa.model(Order.class))
+                .filterables(
                         bind("status"),
                         bind("order_date"),
                         bind("shipped_date"),
@@ -30,23 +32,23 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         custom("place", new PlaceFilter()),
                         custom("shipped", (Boolean isShipped) -> isShipped ? shipped : Specification.not(shipped)),
                         hibernateFilter("min_freight", "minFreight"))
-                .sortable(
+                .sortables(
                         bind("freight"),
                         bind("order_date"),
                         bind("company", "customer.companyName"))
-                .selectable(
+                .selectables(
                         bind("id"),
                         bind("order_date"),
                         bind("shipped_date"),
                         bind("freight"),
                         bind("status"))
-                .includable(
+                .includables(
                         bind("customer"),
                         bind("details"),
                         bind("details_product", "details.product"),
                         includable.count("details_count", "details"),
                         includable.sum("quantity_total", "details.quantity"))
-                .selectable("customer",
+                .selectables("customer",
                         bind("id"),
                         bind("company_name", "companyName"))
                 .defaultSort("-order_date")

@@ -1,16 +1,20 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
 
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.custom;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.northwind.order.Order;
 import io.github.mkjosias.querybuilder.error.UnknownParameterException;
-import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import io.github.mkjosias.querybuilder.jpa.utils.Database;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
+import io.github.mkjosias.querybuilder.select.Selected;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -24,8 +28,8 @@ import org.junit.jupiter.api.Test;
 
 class SelectableTests extends IntegrationTestBase {
 
-    private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
-            .selectable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Jpa.model(Order.class))
+            .selectables(
                     bind("id"),
                     bind("freight"),
                     bind("status"),
@@ -33,28 +37,28 @@ class SelectableTests extends IntegrationTestBase {
                     bind("shipped_date"),
                     bind("tracking", "trackingId"),
                     bind("confirmed_at"))
-            .filterable(
+            .filterables(
                     bind("status"),
                     bind("country", "customer.address.country"))
-            .sortable(
+            .sortables(
                     bind("id"),
                     bind("freight"),
                     bind("company", "customer.companyName"),
                     custom("by_id_desc", (root, cb, ascending) -> ascending
                             ? cb.desc(root.get("id"))
                             : cb.asc(root.get("id"))))
-            .includable(
+            .includables(
                     bind("customer"),
                     bind("details"),
                     bind("employee"),
                     bind("manager", "employee.manager"))
-            .selectable("customer",
+            .selectables("customer",
                     bind("id"),
                     bind("company_name", "companyName"))
-            .selectable("employee",
+            .selectables("employee",
                     bind("last_name"),
                     bind("first_name"))
-            .selectable("manager", bind("last_name"))
+            .selectables("manager", bind("last_name"))
             .build();
 
     private List<Tuple> rows(String fields, int first, int max, String... others) {
@@ -64,13 +68,13 @@ class SelectableTests extends IntegrationTestBase {
             parameters.add(fields);
         }
         parameters.addAll(Arrays.asList(others));
-        JpaParsedQuery<Order> query = read(ORDERS, parameters.toArray(String[]::new));
+        ParsedQuery<Order> query = read(ORDERS, parameters.toArray(String[]::new));
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
-        cq.select(cb.tuple(query.selections(root)))
-                .where(query.where().toPredicate(root, cq, cb))
-                .orderBy(query.orders(root, cb));
+        cq.select(cb.tuple(Translator.of(query).selections(root)))
+                .where(Translator.of(query).filters().toPredicate(root, cq, cb))
+                .orderBy(Translator.of(query).orders(root, cb));
         return entityManager.createQuery(cq).setFirstResult(first).setMaxResults(max).getResultList();
     }
 
@@ -79,8 +83,8 @@ class SelectableTests extends IntegrationTestBase {
     }
 
     private List<Order> entities(String... others) {
-        JpaParsedQuery<Order> query = read(ORDERS, others);
-        return orders.findAll(query.where(), query.sort());
+        ParsedQuery<Order> query = read(ORDERS, others);
+        return orders.findAll(Translator.of(query).filters(), Translator.of(query).sort());
     }
 
     private static List<Integer> ids(List<Tuple> rows) {
@@ -189,10 +193,9 @@ class SelectableTests extends IntegrationTestBase {
     }
 
     @Test
-    void aSortOfYourOwnComesBeforeTheOrdinaryOnes() {
-        List<Integer> ids = ids(rows("id", "sort", "freight,by_id_desc"));
-
-        assertThat(ids).isSortedAccordingTo(Comparator.reverseOrder());
+    void aSortOfYourOwnTakesItsPlaceInTheOrderOfTheUrl() {
+        assertThat(ids(rows("id", "sort", "freight,by_id_desc"))).isEqualTo(idsOf(entities("sort", "freight")));
+        assertThat(ids(rows("id", "sort", "by_id_desc,freight"))).isSortedAccordingTo(Comparator.reverseOrder());
     }
 
     @Test
@@ -212,21 +215,25 @@ class SelectableTests extends IntegrationTestBase {
     }
 
     @Test
-    void withoutFieldsThereIsNothingToSelect() {
-        JpaParsedQuery<Order> query = read(ORDERS);
+    void withoutFieldsEveryDeclaredColumnIsSelected() {
+        ParsedQuery<Order> query = read(ORDERS);
         CriteriaQuery<Tuple> cq = entityManager.getCriteriaBuilder().createTupleQuery();
 
-        assertThat(query.fields()).isEmpty();
-        assertThat(query.selections(cq.from(Order.class))).isEmpty();
+        assertThat(query.fields()).extracting(Selected::name)
+                .containsExactly("id", "freight", "status", "order_date", "shipped_date", "tracking", "confirmed_at");
+        assertThat(Translator.of(query).selections(cq.from(Order.class))).hasSize(7);
     }
 
     @Test
-    void theOrdersOfAQueryWithoutASortAreEmpty() {
-        JpaParsedQuery<Order> query = read(ORDERS);
+    void aQueryWithoutASortIsOrderedByThePrimaryKey() {
+        ParsedQuery<Order> query = read(ORDERS);
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         Root<Order> root = cb.createTupleQuery().from(Order.class);
 
-        assertThat(query.orders(root, cb)).isEmpty();
+        assertThat(Translator.of(query).orders(root, cb)).singleElement().satisfies(order -> {
+            assertThat(order.isAscending()).isTrue();
+            assertThat(order.getExpression()).isEqualTo(root.get("id"));
+        });
     }
 
     private static long joins(String sql) {

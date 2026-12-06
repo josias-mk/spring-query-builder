@@ -1,20 +1,23 @@
 package io.github.mkjosias.querybuilder.jpa.criteria;
 
 import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.jpa.JpaUrlQuery.bind;
+import static io.github.mkjosias.querybuilder.UrlQuery.bind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.northwind.order.Order;
-import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.JpaUrlQuery;
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.mkjosias.querybuilder.UrlQuery;
+import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
+import io.github.mkjosias.querybuilder.jpa.Jpa;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class OperatorTests extends IntegrationTestBase {
 
-    private static final JpaUrlQuery<Order> ORDERS = JpaUrlQuery.of(Order.class)
-            .filterable(
+    private static final UrlQueryDeclaration<Order> ORDERS = UrlQuery.of(Jpa.model(Order.class))
+            .filterables(
                     bind("status"),
                     bind("order_date"),
                     bind("shipped_date"),
@@ -25,8 +28,8 @@ class OperatorTests extends IntegrationTestBase {
             .build();
 
     private List<Integer> found(String... keysAndValues) {
-        JpaParsedQuery<Order> query = read(ORDERS, keysAndValues);
-        return orders.findAll(query.where(), query.sort()).stream().map(Order::getId).sorted().toList();
+        ParsedQuery<Order> query = read(ORDERS, keysAndValues);
+        return orders.findAll(Translator.of(query).filters(), Translator.of(query).sort()).stream().map(Order::getId).sorted().toList();
     }
 
     @Test

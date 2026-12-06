@@ -10,7 +10,11 @@ public interface ConditionVisitor<R> {
 
     R or(R left, R right);
 
-    default R nativeCondition(Object payload) {
-        throw new UnsupportedOperationException("this module cannot read a native condition: " + payload.getClass().getName());
+    default R quantified(Quantifier quantifier, String path, Condition<?> condition) {
+        throw new UnsupportedOperationException("this module cannot read a condition on every or no row of a list: " + path);
+    }
+
+    default R nativeCondition(Native<?> condition) {
+        throw new UnsupportedOperationException("this module cannot read a native condition: " + condition.getClass().getName());
     }
 }

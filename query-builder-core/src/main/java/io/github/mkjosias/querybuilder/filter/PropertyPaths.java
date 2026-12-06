@@ -14,20 +14,6 @@ public final class PropertyPaths {
         return PropertyPath.from(text, type);
     }
 
-    public static boolean crossesAList(PropertyPath path) {
-        return path.stream().anyMatch(PropertyPath::isCollection);
-    }
-
-    public static boolean isBasic(PropertyPath path) {
-        if (byte[].class.equals(path.getTypeInformation().getType())) {
-            return true;
-        }
-        if (path.isCollection()) {
-            return false;
-        }
-        return isBasicType(path.getLeafType());
-    }
-
     public static boolean isBasicType(Class<?> leaf) {
         Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(leaf);
         return CharSequence.class.isAssignableFrom(type)

@@ -28,6 +28,10 @@ public final class Conditions {
             return new Comparison<T>(path, Operator.IS_NOT, List.of(value));
         }
 
+        public Condition<T> exact(V value) {
+            return new Comparison<T>(path, Operator.EXACT, List.of(value));
+        }
+
         public Condition<T> greaterThan(V value) {
             return new Comparison<T>(path, Operator.GREATER_THAN, List.of(value));
         }

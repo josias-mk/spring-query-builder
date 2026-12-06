@@ -20,13 +20,13 @@ import org.springframework.data.domain.Sort;
 
 class IgnoreUnknownTests {
 
-    private static UrlQuery.Builder<Order> declaration() {
+    private static UrlQuery.Builder<Order, Object> declaration() {
         return UrlQuery.of(Order.class)
-                .filterable(bind("order_date"))
-                .sortable(
+                .filterables(bind("order_date"))
+                .sortables(
                         bind("order_date"),
                         bind("freight"))
-                .includable(bind("customer"))
+                .includables(bind("customer"))
                 .defaultSort("-order_date");
     }
 
@@ -40,7 +40,7 @@ class IgnoreUnknownTests {
 
     @Test
     void anUnknownFilterIsRefusedByDefault() {
-        UrlQuery<Order> query = declaration().build();
+        UrlQueryDeclaration<Order> query = declaration().build();
 
         assertThatThrownBy(() -> query.read(parameters("filter[old_field]", "1")))
                 .isInstanceOfSatisfying(UnknownParameterException.class,
@@ -49,7 +49,7 @@ class IgnoreUnknownTests {
 
     @Test
     void anUnknownFilterIsSkippedAndTheKnownOnesStillApply() {
-        UrlQuery<Order> query = declaration().ignoreUnknownFilters().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownFilters().build();
 
         assertThat(query.read(parameters("filter[old_field]", "1")).condition()).isEmpty();
         assertThat(query.read(parameters("filter[old_field]", "1", "filter[order_date]", "2026-07-01")).condition())
@@ -58,7 +58,7 @@ class IgnoreUnknownTests {
 
     @Test
     void anUnknownRelationIsSkippedAndTheKnownOnesStillLoad() {
-        UrlQuery<Order> query = declaration().ignoreUnknownIncludes().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownIncludes().build();
 
         assertThat(query.read(parameters("include", "customer,garbage")).includes())
                 .extracting(Include::name)
@@ -67,23 +67,23 @@ class IgnoreUnknownTests {
 
     @Test
     void anUnknownSortIsSkippedAndTheKnownOnesStillApply() {
-        UrlQuery<Order> query = declaration().ignoreUnknownSorts().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownSorts().build();
 
         assertThat(query.read(parameters("sort", "freight,garbage")).sort())
-                .isEqualTo(Sort.by(Sort.Order.asc("freight")));
+                .isEqualTo(Sort.by(Sort.Order.asc("freight").nullsLast()));
     }
 
     @Test
     void whenNoValidSortRemainsTheDefaultSortApplies() {
-        UrlQuery<Order> query = declaration().ignoreUnknownSorts().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownSorts().build();
 
         assertThat(query.read(parameters("sort", "garbage")).sort())
-                .isEqualTo(Sort.by(Sort.Order.desc("orderDate")));
+                .isEqualTo(Sort.by(Sort.Order.desc("orderDate").nullsLast()));
     }
 
     @Test
     void eachOptionIgnoresOnlyItsOwnKind() {
-        UrlQuery<Order> query = declaration().ignoreUnknownFilters().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownFilters().build();
 
         assertThatThrownBy(() -> query.read(parameters("sort", "garbage")))
                 .isInstanceOf(UnknownParameterException.class);
@@ -93,7 +93,7 @@ class IgnoreUnknownTests {
 
     @Test
     void aDeclaredFilterIsStillChecked() {
-        UrlQuery<Order> query = declaration().ignoreUnknownFilters().build();
+        UrlQueryDeclaration<Order> query = declaration().ignoreUnknownFilters().build();
 
         assertThatThrownBy(() -> query.read(parameters("filter[order_date]", "not-a-date")))
                 .isInstanceOf(InvalidFilterValueException.class);

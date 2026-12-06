@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.northwind.product.Product;
 import io.github.mkjosias.querybuilder.error.InvalidFilterValueException;
-import io.github.mkjosias.querybuilder.jpa.JpaParsedQuery;
+import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.mkjosias.querybuilder.jpa.Translator;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
 import io.github.mkjosias.querybuilder.jpa.utils.Queries;
 import java.util.List;
@@ -14,8 +15,8 @@ import org.junit.jupiter.api.Test;
 class ValueTypeTests extends IntegrationTestBase {
 
     private List<Integer> productIds(String... keysAndValues) {
-        JpaParsedQuery<Product> query = read(Queries.PRODUCTS, keysAndValues);
-        return repository(Product.class).findAll(query.where(), query.sort()).stream().map(Product::getId).sorted().toList();
+        ParsedQuery<Product> query = read(Queries.PRODUCTS, keysAndValues);
+        return repository(Product.class).findAll(Translator.of(query).filters(), Translator.of(query).sort()).stream().map(Product::getId).sorted().toList();
     }
 
     @Test

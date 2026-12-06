@@ -1,7 +1,6 @@
 package io.github.mkjosias.querybuilder.jpa;
-
+import io.github.mkjosias.querybuilder.ParsedQuery;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.northwind.order.Order;
 import io.github.mkjosias.querybuilder.jpa.utils.IntegrationTestBase;
@@ -41,27 +40,29 @@ class SessionFilterTests extends IntegrationTestBase {
     @Test
     void aFilterOfTheCollectionAppliesToALoadedListWithoutPage() {
         onlyQuantityFrom(2);
-        JpaParsedQuery<Order> query = order("include", "details", "filter[customer]", "ALFKI", "sort", "order_date");
+        ParsedQuery<Order> query = order("include", "details", "filter[customer]", "ALFKI", "sort", "order_date");
 
-        List<Order> result = orders.findAll(query.where(), query.sort());
+        List<Order> result = orders.findAll(Translator.of(query).filters(), Translator.of(query).sort());
 
         assertThat(orderIdsOf(result)).containsExactly(1, 2, 11);
         assertThat(result).extracting(order -> order.getDetails().size()).containsExactly(2, 2, 2);
     }
 
     @Test
-    void hibernateCannotPageARowsWhoseFetchedListHasAFilter() {
+    void aFilterOfTheCollectionAppliesToTheListsOfAPage() {
         onlyQuantityFrom(2);
 
-        assertThatThrownBy(() -> orderPage(0, 4, "include", "details", "sort", "order_date"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        Page<Order> page = orderPage(0, 4, "include", "details", "sort", "order_date");
+
+        assertThat(orderIdsOf(page.getContent())).containsExactly(1, 2, 3, 4);
+        assertThat(page.getContent()).extracting(order -> order.getDetails().size()).containsExactly(2, 2, 1, 2);
     }
 
     @Test
     void aFilterOfTheSessionAppliesToAFilterThroughAList() {
         onlyQuantityFrom(5);
 
-        assertThat(orderIds("filter[category]", "Seafood")).containsExactlyInAnyOrder(2, 5, 8, 12);
+        assertThat(orderIds("filter[category][some]", "Seafood")).containsExactlyInAnyOrder(2, 5, 8, 12);
     }
 
     @Test

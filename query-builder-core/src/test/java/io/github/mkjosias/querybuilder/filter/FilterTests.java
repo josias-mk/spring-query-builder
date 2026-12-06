@@ -38,6 +38,10 @@ class FilterTests {
         Condition<Order> condition = read("filter[customer]", "ALFKI", "filter[country]", "Germany").condition().orElseThrow();
 
         assertThat(condition).isInstanceOf(And.class);
+        And<Order> and = (And<Order>) condition;
+        assertThat(List.of(and.left(), and.right())).containsExactlyInAnyOrder(
+                new Comparison<Order>("customer.id", Operator.IS, List.of("ALFKI")),
+                new Comparison<Order>("customer.address.country", Operator.IS, List.of("Germany")));
     }
 
     @Test

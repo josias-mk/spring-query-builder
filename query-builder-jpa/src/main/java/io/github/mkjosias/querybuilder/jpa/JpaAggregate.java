@@ -4,7 +4,7 @@ import io.github.mkjosias.querybuilder.declaration.CustomComputed;
 import java.util.Objects;
 import org.springframework.data.jpa.domain.PredicateSpecification;
 
-public record JpaAggregate<E>(String name, JpaAggregateQuery<E> query) implements CustomComputed<E> {
+public record JpaAggregate<E>(String name, JpaAggregateQuery<E> query) implements CustomComputed<E, JpaPathModel<?>> {
 
     public JpaAggregate {
         Objects.requireNonNull(name, "name");

@@ -3,17 +3,17 @@ package io.github.mkjosias.querybuilder.declaration;
 import io.github.mkjosias.querybuilder.filter.FilterQuery;
 import java.util.Objects;
 
-public non-sealed interface CustomFilter<E> extends Filterable<E> {
+public non-sealed interface CustomFilter<E, M> extends Filterable<E, M> {
 
     String name();
 
     FilterQuery<E> query();
 
-    static <E> CustomFilter<E> of(String name, FilterQuery<E> query) {
+    static <E, M> CustomFilter<E, M> of(String name, FilterQuery<E> query) {
         return new Declared<>(name, query);
     }
 
-    record Declared<E>(String name, FilterQuery<E> query) implements CustomFilter<E> {
+    record Declared<E, M>(String name, FilterQuery<E> query) implements CustomFilter<E, M> {
 
         public Declared {
             Objects.requireNonNull(name, "name");
