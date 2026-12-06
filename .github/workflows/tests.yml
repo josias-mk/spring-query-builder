@@ -11,6 +11,8 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: |
+            25
+            17
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew test :query-builder-jpa:testMysql
+      - run: ./gradlew test :query-builder-jpa:testMysql :query-builder-jooq:testMysql -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64
