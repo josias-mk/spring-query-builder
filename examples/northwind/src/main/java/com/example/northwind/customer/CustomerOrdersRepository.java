@@ -1,9 +1,8 @@
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.computed.ComputedRelation;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.computed.ComputedRelation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -29,13 +28,13 @@ class CustomerOrdersRepository {
         this.entityManager = entityManager;
     }
 
-    List<Map<String, Object>> read(ParsedQuery<Customer> query, Pageable pageable) {
+    List<Map<String, Object>> read(Query<Customer> query, Pageable pageable) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Customer> root = cq.from(Customer.class);
-        cq.select(cb.tuple(Translator.of(query).selections(root)))
-                .where(Translator.of(query).filters().toPredicate(root, cq, cb))
-                .orderBy(Translator.of(query).orders(root, cb));
+        cq.select(cb.tuple(query.selects(root)))
+                .where(query.specification().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
         List<Tuple> customers = entityManager.createQuery(cq)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize())
@@ -54,7 +53,7 @@ class CustomerOrdersRepository {
         return rows;
     }
 
-    private Map<String, List<Map<String, Object>>> ordersOf(ParsedQuery<Customer> query, List<String> customerIds) {
+    private Map<String, List<Map<String, Object>>> ordersOf(Query<Customer> query, List<String> customerIds) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> order = cq.from(Order.class);
@@ -63,7 +62,7 @@ class CustomerOrdersRepository {
         selections.add(order.get("id").alias("id"));
         for (ComputedRelation relation : query.computedRelations()) {
             if (relation.relation().equals("orders")) {
-                selections.addAll(Translator.of(query).computedSelections(relation, order, cq, cb));
+                selections.addAll(query.computedSelections(relation, order, cq, cb));
             }
         }
         cq.select(cb.tuple(selections))

@@ -1,6 +1,6 @@
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,7 +16,7 @@ class OrderTotalsController {
     }
 
     @GetMapping("/orders/freight-by-customer")
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Order> query) {
+    Map<String, BigDecimal> freightByCustomer(Query<Order> query) {
         return orders.freightByCustomer(query);
     }
 }

@@ -1,6 +1,6 @@
 package com.example.northwind.customer;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Pageable;
@@ -19,7 +19,7 @@ class CustomerOrdersController {
     }
 
     @GetMapping("/customers/with-orders")
-    List<Map<String, Object>> withOrders(ParsedQuery<Customer> query, Pageable pageable) {
+    List<Map<String, Object>> withOrders(Query<Customer> query, Pageable pageable) {
         if (query.fields().stream().noneMatch(field -> field.name().equals("id"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fields must contain id");
         }

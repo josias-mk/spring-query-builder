@@ -1,10 +1,10 @@
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
-import io.github.mkjosias.querybuilder.ParsedQuery;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 public record CustomerResponse(
         String id,
@@ -16,17 +16,6 @@ public record CustomerResponse(
         List<Placed> shippedOrders) {
 
     public static CustomerResponse from(Customer customer) {
-        return from(customer, null, null);
-    }
-
-    public static CustomerResponse from(Customer customer, ParsedQuery<Customer> query) {
-        return from(
-                customer,
-                query.includes("orders") ? customer.getOrders() : null,
-                query.includes("shippedOrders") ? customer.getShippedOrders() : null);
-    }
-
-    private static CustomerResponse from(Customer customer, List<Order> orders, List<Order> shippedOrders) {
         Address address = customer.getAddress();
         return new CustomerResponse(
                 customer.getId(),
@@ -34,8 +23,12 @@ public record CustomerResponse(
                 customer.getContactName(),
                 address.getCountry(),
                 address.getCity(),
-                orders == null ? null : orders.stream().map(Placed::from).toList(),
-                shippedOrders == null ? null : shippedOrders.stream().map(Placed::from).toList());
+                Hibernate.isInitialized(customer.getOrders())
+                        ? customer.getOrders().stream().map(Placed::from).toList()
+                        : null,
+                Hibernate.isInitialized(customer.getShippedOrders())
+                        ? customer.getShippedOrders().stream().map(Placed::from).toList()
+                        : null);
     }
 
     public record Placed(Integer id, LocalDate orderDate, BigDecimal freight) {

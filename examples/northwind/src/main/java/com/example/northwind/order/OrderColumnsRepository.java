@@ -1,7 +1,6 @@
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -27,15 +26,15 @@ class OrderColumnsRepository {
         this.entityManager = entityManager;
     }
 
-    List<Map<String, Object>> read(ParsedQuery<Order> query, Pageable pageable) {
+    List<Map<String, Object>> read(Query<Order> query, Pageable pageable) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
-        List<Selection<?>> selections = new ArrayList<>(Translator.of(query).selections(root));
-        selections.addAll(Translator.of(query).computedSelections(root, cq, cb));
+        List<Selection<?>> selections = new ArrayList<>(query.selects(root));
+        selections.addAll(query.computedSelections(root, cq, cb));
         cq.select(cb.tuple(selections))
-                .where(Translator.of(query).filters().toPredicate(root, cq, cb))
-                .orderBy(Translator.of(query).orders(root, cb));
+                .where(query.specification().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
         return entityManager.createQuery(cq)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize())

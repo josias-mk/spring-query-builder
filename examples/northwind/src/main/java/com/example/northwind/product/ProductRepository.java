@@ -1,18 +1,18 @@
 package com.example.northwind.product;
 
-import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.condition.Operator.GREATER_THAN;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface ProductRepository extends JpaRepository<Product, Integer>, JpaSpecificationExecutor<Product> {
 
-    default UrlQueryDeclaration<Product> urlQuery() {
-        return UrlQuery.of(Jpa.model(Product.class))
+    default QueryDeclaration<Product, Query<Product>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Product.class))
                 .filterables(
                         bind("category", "category.name"),
                         bind("discontinued"),

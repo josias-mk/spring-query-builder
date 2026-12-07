@@ -1,6 +1,6 @@
 package com.example.northwind.employee;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -18,12 +18,12 @@ class EmployeeController {
     }
 
     @GetMapping("/employees")
-    Page<EmployeeResponse> index(ParsedQuery<Employee> query, Pageable pageable) {
+    Page<EmployeeResponse> index(Query<Employee> query, Pageable pageable) {
         return employees.search(query, pageable);
     }
 
     @GetMapping("/employees/{id}")
-    ResponseEntity<EmployeeResponse> show(@PathVariable int id, ParsedQuery<Employee> query) {
+    ResponseEntity<EmployeeResponse> show(@PathVariable int id, Query<Employee> query) {
         return employees.find(id, query).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

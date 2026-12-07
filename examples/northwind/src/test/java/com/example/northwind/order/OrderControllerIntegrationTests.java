@@ -50,6 +50,15 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
+    void aListRelationIsLoadedForEveryRowOfASmallerPage() throws Exception {
+        DocumentContext json = answer(200, "/orders", "include", "details", "sort", "order_date", "paginate", "5");
+
+        List<List<Object>> details = json.read("$.content[*].details");
+        assertThat(details).hasSize(5).allMatch(rows -> !rows.isEmpty());
+        assertThat(number(json, "totalElements")).isEqualTo(12);
+    }
+
+    @Test
     void aRelationNobodyAskedForIsNotLoaded() throws Exception {
         DocumentContext json = answer(200, "/orders/2");
         Map<String, Object> body = json.read("$");

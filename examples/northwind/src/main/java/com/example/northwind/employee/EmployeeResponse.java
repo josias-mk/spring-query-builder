@@ -1,7 +1,7 @@
 package com.example.northwind.employee;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 record EmployeeResponse(
         Integer id,
@@ -12,19 +12,19 @@ record EmployeeResponse(
         List<Colleague> subordinates,
         List<String> territories) {
 
-    static EmployeeResponse from(Employee employee, ParsedQuery<Employee> query) {
+    static EmployeeResponse from(Employee employee) {
         return new EmployeeResponse(
                 employee.getId(),
                 employee.getLastName(),
                 employee.getFirstName(),
                 employee.getTitle(),
-                query.includes("manager") && employee.getManager() != null
+                employee.getManager() != null && Hibernate.isInitialized(employee.getManager())
                         ? Colleague.from(employee.getManager())
                         : null,
-                query.includes("subordinates")
+                Hibernate.isInitialized(employee.getSubordinates())
                         ? employee.getSubordinates().stream().map(Colleague::from).toList()
                         : null,
-                query.includes("territories")
+                Hibernate.isInitialized(employee.getTerritories())
                         ? employee.getTerritories().stream().map(Territory::getName).toList()
                         : null);
     }

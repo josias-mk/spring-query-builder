@@ -1,6 +1,6 @@
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.jpa.JpaFilterQuery;
+import io.github.josiasmk.querybuilder.jpa.JpaFilterQuery;
 import org.springframework.data.jpa.domain.Specification;
 
 final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {

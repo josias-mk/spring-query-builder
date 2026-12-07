@@ -1,25 +1,25 @@
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.hibernateFilter;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import static io.github.josiasmk.querybuilder.condition.Operator.GREATER_THAN;
+import static io.github.josiasmk.querybuilder.filter.FilterRules.contains;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.anyMatch;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.custom;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.hibernateFilter;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order>, FreightTotals {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
+    default QueryDeclaration<Order, Query<Order>> declaration() {
         Specification<Order> shipped = (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.SHIPPED);
-        return UrlQuery.of(Jpa.model(Order.class))
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .filterables(
                         bind("status"),
                         bind("order_date"),

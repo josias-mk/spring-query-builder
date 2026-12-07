@@ -1,7 +1,6 @@
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
@@ -22,17 +21,16 @@ class OrderService {
         this.orders = orders;
     }
 
-    Page<OrderResponse> search(ParsedQuery<Order> query, Pageable pageable) {
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return orders.findAll(Translator.of(query).filters(), pageRequest).map(order -> OrderResponse.from(order, query));
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        return orders.findAll(query.specification(), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())).map(OrderResponse::from);
     }
 
-    Optional<OrderResponse> find(int id, ParsedQuery<Order> query) {
+    Optional<OrderResponse> find(int id, Query<Order> query) {
         Specification<Order> thisOne = (order, criteria, cb) -> cb.equal(order.get("id"), id);
-        return orders.findOne(Translator.of(query).filters().and(thisOne)).map(order -> OrderResponse.from(order, query));
+        return orders.findOne(query.specification().and(thisOne)).map(OrderResponse::from);
     }
 
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Order> query) {
-        return orders.freightByCustomer(Translator.of(query).filters());
+    Map<String, BigDecimal> freightByCustomer(Query<Order> query) {
+        return orders.freightByCustomer(query.specification());
     }
 }

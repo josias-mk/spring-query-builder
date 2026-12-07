@@ -1,7 +1,6 @@
 package com.example.northwind.customer;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,13 +19,12 @@ class CustomerService {
         this.customers = customers;
     }
 
-    Page<CustomerResponse> search(ParsedQuery<Customer> query, Pageable pageable) {
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return customers.findAll(Translator.of(query).filters(), pageRequest).map(customer -> CustomerResponse.from(customer, query));
+    Page<CustomerResponse> search(Query<Customer> query, Pageable pageable) {
+        return customers.findAll(query.specification(), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())).map(CustomerResponse::from);
     }
 
-    Optional<CustomerResponse> find(String id, ParsedQuery<Customer> query) {
+    Optional<CustomerResponse> find(String id, Query<Customer> query) {
         Specification<Customer> thisOne = (customer, criteria, cb) -> cb.equal(customer.get("id"), id);
-        return customers.findOne(Translator.of(query).filters().and(thisOne)).map(customer -> CustomerResponse.from(customer, query));
+        return customers.findOne(query.specification().and(thisOne)).map(CustomerResponse::from);
     }
 }

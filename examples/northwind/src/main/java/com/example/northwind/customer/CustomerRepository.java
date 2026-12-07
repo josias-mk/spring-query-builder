@@ -1,21 +1,21 @@
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import static io.github.josiasmk.querybuilder.filter.FilterRules.contains;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.anyMatch;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.custom;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecificationExecutor<Customer> {
 
-    default UrlQueryDeclaration<Customer> urlQuery() {
-        return UrlQuery.of(Jpa.model(Customer.class))
+    default QueryDeclaration<Customer, Query<Customer>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Customer.class))
                 .filterables(
                         bind("country", "address.country"),
                         anyMatch("search", contains("companyName"), contains("contactName")))

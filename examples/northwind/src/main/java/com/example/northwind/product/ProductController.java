@@ -1,6 +1,6 @@
 package com.example.northwind.product;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -18,12 +18,12 @@ class ProductController {
     }
 
     @GetMapping("/products")
-    Page<ProductResponse> index(ParsedQuery<Product> query, Pageable pageable) {
+    Page<ProductResponse> index(Query<Product> query, Pageable pageable) {
         return products.search(query, pageable);
     }
 
     @GetMapping("/products/{id}")
-    ResponseEntity<ProductResponse> show(@PathVariable int id, ParsedQuery<Product> query) {
+    ResponseEntity<ProductResponse> show(@PathVariable int id, Query<Product> query) {
         return products.find(id, query).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

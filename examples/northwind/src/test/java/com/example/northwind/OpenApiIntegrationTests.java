@@ -43,7 +43,7 @@ class OpenApiIntegrationTests extends AbstractApiIntegrationTests {
 
         assertThat(parameterNames(json)).doesNotContain("query");
         Map<String, Object> schemas = json.read("$.components.schemas");
-        assertThat(schemas).doesNotContainKeys("ParsedQueryOrder", "Comparison", "Operator");
+        assertThat(schemas).doesNotContainKeys("QueryOrder", "Comparison", "Operator");
     }
 
     @Test

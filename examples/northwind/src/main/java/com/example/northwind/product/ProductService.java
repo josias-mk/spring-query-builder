@@ -1,7 +1,6 @@
 package com.example.northwind.product;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,13 +19,12 @@ class ProductService {
         this.products = products;
     }
 
-    Page<ProductResponse> search(ParsedQuery<Product> query, Pageable pageable) {
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return products.findAll(Translator.of(query).filters(), pageRequest).map(product -> ProductResponse.from(product, query));
+    Page<ProductResponse> search(Query<Product> query, Pageable pageable) {
+        return products.findAll(query.specification(), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())).map(ProductResponse::from);
     }
 
-    Optional<ProductResponse> find(int id, ParsedQuery<Product> query) {
+    Optional<ProductResponse> find(int id, Query<Product> query) {
         Specification<Product> thisOne = (product, criteria, cb) -> cb.equal(product.get("id"), id);
-        return products.findOne(Translator.of(query).filters().and(thisOne)).map(product -> ProductResponse.from(product, query));
+        return products.findOne(query.specification().and(thisOne)).map(ProductResponse::from);
     }
 }

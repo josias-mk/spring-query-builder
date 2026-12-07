@@ -1,6 +1,6 @@
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Pageable;
@@ -17,7 +17,7 @@ class OrderColumnsController {
     }
 
     @GetMapping("/orders/columns")
-    List<Map<String, Object>> columns(ParsedQuery<Order> query, Pageable pageable) {
+    List<Map<String, Object>> columns(Query<Order> query, Pageable pageable) {
         return columns.read(query, pageable);
     }
 }

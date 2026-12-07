@@ -1,7 +1,6 @@
 package com.example.northwind.employee;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,13 +19,12 @@ class EmployeeService {
         this.employees = employees;
     }
 
-    Page<EmployeeResponse> search(ParsedQuery<Employee> query, Pageable pageable) {
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return employees.findAll(Translator.of(query).filters(), pageRequest).map(employee -> EmployeeResponse.from(employee, query));
+    Page<EmployeeResponse> search(Query<Employee> query, Pageable pageable) {
+        return employees.findAll(query.specification(), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())).map(EmployeeResponse::from);
     }
 
-    Optional<EmployeeResponse> find(int id, ParsedQuery<Employee> query) {
+    Optional<EmployeeResponse> find(int id, Query<Employee> query) {
         Specification<Employee> thisOne = (employee, criteria, cb) -> cb.equal(employee.get("id"), id);
-        return employees.findOne(Translator.of(query).filters().and(thisOne)).map(employee -> EmployeeResponse.from(employee, query));
+        return employees.findOne(query.specification().and(thisOne)).map(EmployeeResponse::from);
     }
 }
