@@ -65,7 +65,7 @@ record OrderResponse(Integer id, String customer, List<Line> details) {
 }
 ```
 
-The service passes `query` to the repository, which also loads the to-many relations of the page:
+The service passes `query.specification()` to `findAll` of the repository. Here is its code; the loading of the to-many relations is explained in the section "How relations are loaded", further down:
 
 ```java
 package com.example.northwind.order;

@@ -65,7 +65,7 @@ record OrderResponse(Integer id, String customer, List<Line> details) {
 }
 ```
 
-Le service passe `query` au dépôt, qui charge aussi les relations multiples de la page :
+Le service passe `query.specification()` à `findAll` du dépôt. Voici son code ; le chargement des relations multiples est expliqué dans la section « Comment les relations sont chargées », plus bas :
 
 ```java
 package com.example.northwind.order;
