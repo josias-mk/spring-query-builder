@@ -1,82 +1,97 @@
-# Errors 400 and 422
+# Exceptions: when the URL is rejected
 
-When the URL asks for something `urlQuery()` does not allow, the library rejects the call before any SQL query. Your controller method is not called. The client receives one of two errors:
+When the client writes in the URL something your declaration does not allow, your controller is not called: a `QueryException` is thrown instead. Your error handler turns it into an HTTP response. There are two kinds of rejection:
 
-- **400**: it asks for a name or a comparison that is not allowed.
-- **422**: the name is allowed, but the value cannot be read.
+- **400**: the client wrote a name, a comparison or a word your declaration does not have, or a badly written bracket. Example: `filter[debtor]=57`, when `debtor` is not declared.
+- **422**: the name is declared, but the value cannot be read. Example: `filter[order_date]=yesterday`, when `order_date` is a date.
 
-Every response on this page comes from the code of the [Filters](/en/filters#the-declaration-of-this-page) page, with the error handler of [Getting started](/en/start-jpa#_6-answer-when-the-url-is-rejected).
+The examples come from the declaration of the [Filters](/en/filters#the-declaration-of-this-page) page. In this declaration, `status` is an enum (`NEW`, `SHIPPED`, `CANCELLED`), `order_date` and `shipped_date` are dates, `freight` is a decimal number and `city` is a text.
 
-## The format of the response
+## The response the client receives
 
-The library throws a `UrlQueryException`. It carries two pieces of information: `status()`, the HTTP status to send (400 or 422), and `parameter()`, the parameter at fault. The handler of [Getting started](/en/start-jpa#_6-answer-when-the-url-is-rejected) turns it into a response in Spring's `ProblemDetail` format. For example, for `filter[debtor]=57`:
+In your handler, `status()` gives the HTTP code (400 or 422) and `parameter()` gives the rejected parameter. The handler of [Getting started](/en/start-jpa#_6-answer-when-the-url-is-rejected) returns a Spring `ProblemDetail` response. For `filter[debtor]=57`:
 
 ```json
 {"detail":"undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street","instance":"/orders","status":400,"title":"Bad Request","parameter":"filter[debtor]"}
 ```
 
-The exception has two forms, which you may handle separately if you want: `UnknownParameterException` for a 400, `InvalidFilterValueException` for a 422.
+A 400 is an `UnknownParameterException`, a 422 an `InvalidFilterValueException`. You can handle them apart.
 
-## 400: what is not allowed
+## 400: what the declaration does not contain
 
-The message of a 400 gives the list of what is allowed, sorted. These are the URL names, never the entity fields. If your handler puts the message in the response, as the example's does, the client sees this list.
+The message of a 400 gives what is allowed, sorted, with the names the client writes in the URL (never the fields of the entity). It writes `allowed: none` when the declaration has nothing of this kind.
 
-| The URL | The message |
+**A name the declaration does not have.** The declaration is the list of what the client may ask for: any other name is rejected.
+
+| The client writes | The message |
 |---|---|
-| an unknown filter: `filter[debtor]=57` | `undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street` |
-| a comparison the type refuses: `filter[status][gt]=NEW` | `undeclared parameter: filter[status][gt]; allowed: eq, in, ne, null` |
-| a comparison removed by `operators`: `filter[freight][lt]=30` | `undeclared parameter: filter[freight][lt]; allowed: eq, gt` |
-| an unknown sort: `sort=nope` | `undeclared parameter: sort=nope; allowed: order_date` |
-| an unknown relation or computation: `include=nope` | `undeclared parameter: include=nope; allowed: customer` |
+| `filter[debtor]=57` | `undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street` |
+| `sort=nope` | `undeclared parameter: sort=nope; allowed: order_date` |
+| `include=nope` | `undeclared parameter: include=nope; allowed: customer` |
+| `fields=garbage` | `undeclared parameter: fields=garbage; allowed: freight, id, order_date, shipped_date, status` |
 
-An unknown column is also a 400, when `urlQuery()` declares `selectables`. With the code of the [Columns](/en/columns) page, `fields=garbage` answers `undeclared parameter: fields=garbage; allowed: freight, id, order_date, shipped_date, status`. Without `selectables`, as in the code of the Filters page, the library leaves `fields` alone.
+With `sort=order_date,nope`, the whole URL is rejected: the message names `nope`. `fields` is rejected only if `declaration()` declares `selectables` ([Columns](/en/columns) page). Without `selectables`, `fields` has no effect: it is not rejected.
 
-A misspelt name with brackets is also a 400, instead of being ignored: `filter[customer`, `filter[]`, `filter[customer][eq][extra]`, `sort[]`, `include[]`, `fields[customer][x]`. The tests of the library check each of these cases.
+**A comparison the field does not accept.** The type of the field, `operators` or `compare` limits the allowed comparisons.
 
-Unknown filters, sorts and relations may be ignored instead of rejected: see [Unknown parameters](/en/ignore-unknown). An unknown column is always rejected.
+| The client writes | Why | The message |
+|---|---|---|
+| `filter[status][gt]=NEW` | an enum has no "greater than" | `undeclared parameter: filter[status][gt]; allowed: eq, in, ne, null` |
+| `filter[freight][lt]=30` | `operators(GREATER_THAN)` removed `[lt]` | `undeclared parameter: filter[freight][lt]; allowed: eq, gt` |
+| `filter[freight_over][gt]=30` | `compare(GREATER_THAN)` fixes the comparison: the client writes no brackets | `undeclared parameter: filter[freight_over][gt]; allowed: none` |
 
-## 422: a value that cannot be read
+**A filter through a to-many relation.** A filter that goes through a to-many relation needs a word after the name: `[some]`, `[none]` or `[every]` ([Relations](/en/relations#filter-through-a-to-many-relation) page). With `bind("product", "details.product.name")`:
 
-The parameter at fault of a 422 is written `filter.name`, for example `filter.order_date`.
+| The client writes | Why | The message |
+|---|---|---|
+| `filter[product]=Chai` | the word is missing | `undeclared parameter: filter[product]; allowed: every, none, some` |
+| `filter[product][any]=Chai` | this word does not exist | `undeclared parameter: filter[product][any]; allowed: every, none, some` |
+| `filter[status][some]=NEW` | `status` goes through no to-many relation | `undeclared parameter: filter[status][some]; allowed: none` |
 
-| The URL | The message |
-|---|---|
-| a badly written date: `filter[order_date]=2026-7-1` | `unreadable value: 2026-7-1` |
-| a date that does not exist: `filter[order_date]=2026-02-30` | `unreadable value: 2026-02-30` |
-| an unreadable number: `filter[freight][gt]=abc` | `unreadable value: abc` |
-| a number that is not finite: `filter[freight]=NaN` | `unreadable value: NaN` |
-| `[between]` without exactly two values: `filter[order_date][between]=2026-02-01` | `expected two values: from,to` |
-| `[null]` with something other than a boolean: `filter[shipped_date][null]=maybe` | `unreadable value: maybe` |
-| a one-value comparison, repeated: `filter[freight][gt]=30&filter[freight][gt]=40` | `expected one value` |
-| only separators: `filter[city]=,` | `no value between the separators` |
-| an unknown value of an enum: `filter[status]=LOST` | `unreadable value: LOST` |
+**A badly written bracket.** `filter[customer`, `filter[]`, `filter[customer][eq][extra]`, `sort[]`, `include[]` and `fields[customer][x]` designate no allowed name. They are rejected. Otherwise the response would not be filtered, and the client would believe it is.
 
-A value that contains the null character is also a 422: the database would refuse it. The tests of the library check it.
+Unknown filters, sorts and relations can be ignored instead of rejected: see [Unknown parameters](/en/ignore-unknown). An unknown column in `fields` is always rejected.
 
-A [business rule](#a-business-rule-on-a-value) in a filter of your own also gives a 422.
+## 422: a rejected value
 
-## Dates and times
+The parameter of a 422 is written `filter.name`, for example `filter.order_date`. The message says why.
 
-Dates and times are written in ISO 8601:
+**The value does not have the form of the type of the field.** The client writes text in the URL. This text must have the form of the type of the field, otherwise it is rejected:
 
-- a date: `2026-07-01`;
-- a date and a time without a time zone: `2026-07-01T10:00:00`;
-- an instant, with its `Z` or its offset: `2026-07-01T10:00:00Z` or `2026-07-01T10:00:00+01:00`.
+| The client writes | The type of the field | The message |
+|---|---|---|
+| `filter[order_date]=2026-7-1` | date: only `2026-07-01` is read | `unreadable value: 2026-7-1` |
+| `filter[order_date]=2026-02-30` | date: this day does not exist | `unreadable value: 2026-02-30` |
+| `filter[order_date]=2026-07-01T10:00:00` | date: an added time is rejected | `unreadable value: 2026-07-01T10:00:00` |
+| `filter[freight][gt]=abc` | number | `unreadable value: abc` |
+| `filter[status]=new` | enum: the exact name of the constant, capitals included | `unreadable value: new` |
+| `filter[status]=LOST` | enum: `LOST` is not a constant | `unreadable value: LOST` |
+| `filter[shipped_date][null]=maybe` | `[null]` reads a boolean: `true`, `1`, `yes`, `on`, or `false`, `0`, `no`, `off` | `unreadable value: maybe` |
 
-`2026-7-1`, `01/07/2026` and `2026-02-30` give a 422.
+For a `Double` or a `Float`, `NaN` and infinity are also rejected. Dates and times are read according to the type of the field, in ISO 8601 format: `LocalDate` `2026-07-01`, `LocalTime` `10:00:00`, `LocalDateTime` `2026-07-01T10:00:00` (no time zone), `Instant` `2026-07-01T10:00:00Z`, `OffsetDateTime` and `ZonedDateTime` with their offset, for example `2026-07-01T10:00:00+01:00`.
 
-## A business rule on a value
+**The number of values does not suit the comparison.**
 
-A rule like "a period of 31 days at most" does not depend on the type of the field. You write it in a filter of your own, with `.validate(…)` or by throwing an `IllegalArgumentException`. The client receives a 422 with your message. See [Write your own filter](/en/custom-filters#validate-yourself-validate).
+| The client writes | Why | The message |
+|---|---|---|
+| `filter[order_date][between]=2026-02-01` | `[between]` needs two values | `expected two values: from,to` |
+| `filter[order_date][between]=2026-03-31,2026-02-01` | the smaller bound comes first | `expected from before to: 2026-03-31,2026-02-01` |
+| `filter[freight][gt]=30&filter[freight][gt]=40` | `[gt]` compares to a single value | `expected one value` |
+| `filter[city]=,` | no value is left between the separators | `no value between the separators` |
 
-## Parameters the library does not read
+**A null character in the value.** `filter[city]=a%00b` is rejected with `a value cannot contain the NUL character`.
 
-The library reads only `filter[…]`, `sort`, `include`, `fields` and `fields[…]`. The other parameters are none of its business, and it does not reject them:
+**A rule of your own.** A rule like "a period of 31 days at most" does not depend on the type of the field. You write it in a filter of your own, with `.validate(…)` or by throwing an `IllegalArgumentException`: the client receives a 422 with your message. See [Write your own filter](/en/custom-filters#validate-yourself-validate). A value rejected by a Hibernate filter (`hibernateFilter`) also gives a 422.
 
-- `page` and `size` are read by Spring Data with JPA; with jOOQ, your code reads them;
-- a parameter of your application, like `foo=bar`, is left to your controller;
-- `filter=France`, without brackets, is not a filter of the library: it is left aside, and the response is not filtered.
+## What is not rejected
 
-## A mistake in your code
+Only `filter[…]`, `sort`, `include`, `fields` and `fields[…]` are checked. The rest is not rejected:
 
-A mistake in `urlQuery()` itself, like two filters with the same name, is neither a 400 nor a 422: the application refuses to start. See [What is checked at startup](/en/declare#what-is-checked-at-startup).
+- the other parameters: `page` and `size` are read by Spring Data with JPA, your code reads them with jOOQ; `foo=bar` is left to your controller;
+- `filter=France`, without brackets: it is not a filter, and the response is not filtered;
+- an empty value, `filter[status]=`: it filters nothing;
+- an empty `sort=`.
+
+## A fault in your code
+
+A fault in `declaration()` itself, such as two filters with the same name, is neither a 400 nor a 422: the application refuses to start. See [What is checked at startup](/en/declare#what-is-checked-at-startup).

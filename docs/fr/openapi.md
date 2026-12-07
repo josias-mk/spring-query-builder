@@ -4,21 +4,17 @@ Un document OpenAPI décrit les routes d'une API HTTP, leurs paramètres et leur
 
 ## Pourquoi un module
 
-Sans lui, `springdoc` ne connaît pas `ParsedQuery`. Pour la route `GET /orders` de Northwind, il décrit un paramètre `query` obligatoire dont le schéma est `ParsedQueryOrder`, le type interne de la bibliothèque (avec ses `Comparison`, `Operator`, `And`…). Il ne décrit aucun `filter[…]`, aucun `sort`, aucun `include`. La documentation de l'API dit alors le contraire de ce que le client écrit dans l'URL.
+Sans le module, `springdoc` décrit mal la route `GET /orders` de Northwind. Il y met un paramètre `query` obligatoire, de type `QueryOrder` : c'est le paramètre `query` de ton contrôleur, que le client n'écrit jamais dans l'URL. Il ne décrit aucun `filter[…]`, aucun `sort`, aucun `include`. La documentation de l'API dit alors le contraire de ce que le client écrit dans l'URL.
 
-Avec le module, ce paramètre disparaît du document, et chaque route décrit ce que sa déclaration `urlQuery()` permet. Tu ne l'écris pas deux fois.
+Avec le module, ce paramètre disparaît du document, et chaque route décrit ce que sa déclaration `declaration()` permet. Tu ne l'écris pas deux fois.
 
 ## Ajouter la dépendance
-
-::: warning
-La version 0.1.0 n'est pas encore publiée sur Maven Central.
-:::
 
 Avec Gradle :
 
 ```kotlin
 dependencies {
-    implementation("io.github.josias-mk:query-builder-openapi:0.1.0")
+    implementation("io.github.josias-mk:query-builder-openapi:0.2.0")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.1.1")
 }
 ```
@@ -29,7 +25,7 @@ Avec Maven :
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-openapi</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 <dependency>
     <groupId>org.springdoc</groupId>
@@ -38,7 +34,7 @@ Avec Maven :
 </dependency>
 ```
 
-`springdoc-openapi` 3.1 est la version testée avec Spring Boot 4.1. Le module s'active seul quand `springdoc` est dans l'application et que `@EnableUrlQuerySupport` est posé ([Démarrer](/fr/start-jpa#_2-activer-la-bibliotheque)). Il n'y a rien d'autre à écrire.
+`springdoc-openapi` 3.1 est la version testée avec Spring Boot 4.1. Le module s'active seul quand `springdoc` est dans l'application et que `@EnableQuerySupport` est posé ([Démarrer](/fr/start-jpa#_2-activer-la-bibliotheque)). Il n'y a rien d'autre à écrire.
 
 ## Ce que le document contient
 
@@ -53,7 +49,7 @@ Pour la route `GET /orders` de Northwind, le document décrit, d'après la décl
 | les relations | `include`, avec les valeurs `customer`, `details`… |
 | les colonnes | `fields`, et `fields[customer]` pour les colonnes d'une relation |
 
-Une comparaison que le type refuse n'est pas décrite : `filter[status][gt]` n'existe pas dans le document, comme l'URL est refusée avec une erreur 400.
+Une comparaison que le type refuse n'est pas décrite : `filter[status][gt]` n'existe pas dans le document, parce que l'URL est refusée avec une erreur 400.
 
 - **Relation multiple** : un filtre à travers une relation multiple est décrit par `filter[nom][some]`, `filter[nom][none]` et `filter[nom][every]`. La description de chaque paramètre cite les comparaisons permises après le mot.
 - **Filtre à toi** : un filtre `custom(…)`, `anyMatch(…)` ou `compare(…)` est décrit par un seul paramètre `filter[nom]`, sans détail de comparaison, parce que son code fixe ce qu'il fait.

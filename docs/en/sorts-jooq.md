@@ -1,6 +1,6 @@
 # Sorts with jOOQ
 
-This page completes [Sorts](/en/sorts) with what is specific to jOOQ: the code, the primary key, and your own sort.
+What the client writes in `sort` is explained in [Sorts](/en/sorts).
 
 ## The code of this page
 
@@ -9,18 +9,18 @@ The declaration starts from a table, and paths follow its columns and foreign ke
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderSorts {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
-        return UrlQuery.of(Jooq.model(orders))
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows sort=freight, sort=order_date, and sort=company (the company name of the customer)
                 .sortables(
                         bind("freight"),
@@ -33,11 +33,11 @@ class OrderSorts {
 }
 ```
 
-The repository, the controller and the execution are those of [Getting started with jOOQ](/en/start-jooq). `Translator.of(query).orderBy()` returns the sort: the client's, then the primary key of the table, so that a row never appears on two pages.
+The repository, the controller and the execution are those of [Getting started with jOOQ](/en/start-jooq). `query.orders()` returns the sort: the client's, then the primary key of the table, so that a row never appears on two pages.
 
 ## The sort and the primary key
 
-The primary key is the one jOOQ reads in the table. If your query groups the rows (`group by`) and uses `orderBy()`, that sort contains the primary key too: in that case, write your own order.
+The primary key is the one jOOQ reads in the table. If your query groups the rows (`group by`) and uses `query.orders()`, that sort contains the primary key too, which has no place in a `group by`. In that case, write your own order.
 
 ## Your own sort: `custom`
 
@@ -46,20 +46,20 @@ A sort of yours receives the table and the direction, and returns a jOOQ `SortFi
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.custom;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.custom;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
 
 class CustomerSorts {
 
-    static UrlQueryDeclaration<Record> customers(Table<Record> customers) {
-        return UrlQuery.of(Jooq.model(customers))
+    static QueryDeclaration<Record, Query<Record>> customers(Table<Record> customers) {
+        return QueryDeclaration.of(Jooq.model(customers))
                 .sortables(
                         bind("company_name"),
                         // your own sort: sort=name_length, or sort=-name_length when ascending is false

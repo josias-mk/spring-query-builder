@@ -1,6 +1,6 @@
 # Relations with JPA
 
-This page completes [Relations](/en/relations) with what is specific to Spring Data JPA: the code, how relations are loaded, and relations limited by `@SQLRestriction`.
+What the client writes with `include` is explained in [Relations](/en/relations).
 
 ## The code of this page
 
@@ -9,18 +9,18 @@ The examples use this repository, except the last part. The controller is the on
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 // a dot goes through a relation: the lines of the order (details), their product, its category
                 .filterables(
                         bind("product", "details.product.name"),
@@ -36,32 +36,61 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 }
 ```
 
-On this page, `OrderResponse` also shows the lines of the order. Each relation is read only if the client asked for it, which `query.includes(path)` tells. `query.includes("details")` is true with `include=details` and also with `include=details_product`, whose path goes through `details`:
+On this page, `OrderResponse` also shows the lines of the order. Each relation is read only if it is loaded, which `Hibernate.isInitialized(…)` tells: the response looks at the entity, not at the URL. `include=details` loads the lines; `include=details_product` loads the lines and the product of each, so both return the lines:
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 record OrderResponse(Integer id, String customer, List<Line> details) {
 
-    static OrderResponse from(Order order, ParsedQuery<Order> query) {
-        // each relation is read only if the URL asked for it
-        boolean withCustomer = query.includes("customer") && order.getCustomer() != null;
-        boolean withProduct = query.includes("details.product");
+    static OrderResponse from(Order order) {
+        // each relation is read only if it is loaded
+        boolean withCustomer = order.getCustomer() != null && Hibernate.isInitialized(order.getCustomer());
         return new OrderResponse(
                 order.getId(),
                 withCustomer ? order.getCustomer().getCompanyName() : null,
-                query.includes("details") ? order.getDetails().stream().map(detail -> Line.from(detail, withProduct)).toList() : null);
+                Hibernate.isInitialized(order.getDetails()) ? order.getDetails().stream().map(Line::from).toList() : null);
     }
 
     record Line(Integer quantity, String product) {
 
-        static Line from(OrderDetail detail, boolean withProduct) {
+        static Line from(OrderDetail detail) {
+            boolean withProduct = Hibernate.isInitialized(detail.getProduct());
             return new Line(detail.getQuantity(), withProduct ? detail.getProduct().getName() : null);
         }
+    }
+}
+```
+
+The service passes `query` to the repository, which also loads the to-many relations of the page:
+
+```java
+package com.example.northwind.order;
+
+import io.github.josiasmk.querybuilder.jpa.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+class OrderService {
+
+    private final OrderRepository orders;
+
+    OrderService(OrderRepository orders) {
+        this.orders = orders;
+    }
+
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        // the page number and size come from pageable; the filters, the sort and the relations from query
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification(), page).map(OrderResponse::from);
     }
 }
 ```
@@ -70,10 +99,7 @@ record OrderResponse(Integer id, String customer, List<Line> details) {
 
 The relation is loaded in the same SQL query as the orders. There is no extra SQL query per order.
 
-A to-many relation is not joined to the query of the page. Hibernate loads it when your response reads it, in a single SQL query for all the orders of the page (on PostgreSQL: `where d1_0.order_id = any (?)`, with the numbers of the orders of the page). One more to-many relation, or one more level (`details_product`), costs one more query, never one per order. Two settings make this work:
-
-- `spring.jpa.properties.hibernate.default_batch_fetch_size=50` in `application.properties`, so that Hibernate loads the to-many relations of 50 orders at a time. Without it, it runs one query per order. Set at least the largest page size allowed.
-- the response built while the Hibernate session is open: this is the default with Spring Boot (`spring.jpa.open-in-view=true`). If you turn it off, put `@Transactional(readOnly = true)` on the controller method.
+A to-many relation links an order to several elements: `details` are the lines of an order. It is not joined to the query of the page. If it were, the database would read the lines of every order before cutting the page. `findAll` therefore returns the page of orders first. Right after, the library reads the `details` of these orders, in a single query. For `GET /orders?include=details`, a page of 5 orders costs one more query than without `include`, whatever the page size. A second to-many relation adds one more query. One more level (`include=details_product`: the product of each line) adds none. No Hibernate setting is needed.
 
 
 ## Part of a to-many relation: `@SQLRestriction`
@@ -128,18 +154,18 @@ The URL asks for it like any other relation, declared with `bind`:
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecificationExecutor<Customer> {
 
-    default UrlQueryDeclaration<Customer> urlQuery() {
-        return UrlQuery.of(Jpa.model(Customer.class))
+    default QueryDeclaration<Customer, Query<Customer>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Customer.class))
                 // allows include=orders (all the orders) and include=shipped_orders (the shipped ones)
                 .includables(
                         bind("orders"),

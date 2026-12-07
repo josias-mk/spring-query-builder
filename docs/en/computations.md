@@ -16,7 +16,7 @@ The API answers:
 
 Order 1 has two lines: 12 Chai and 2 Ikura, 14 items in all.
 
-This page explains what the client writes and what it receives: it is the same with JPA and with jOOQ. The complete code, and what is specific to your tool, are in [Computations with JPA](/en/computations-jpa) and [Computations with jOOQ](/en/computations-jooq). A computation is not a field of the table: it is read with the columns your tool gives you (`Translator.of(query).columns()` with jOOQ), not with Spring Data's `findAll`.
+What the client writes and what it receives is the same with JPA and with jOOQ. The code is in [Computations with JPA](/en/computations-jpa) and [Computations with jOOQ](/en/computations-jooq). A computation is not a field of the entity: Spring Data's `findAll` does not return it. With JPA, you read it in a column query; with jOOQ, `query.selects()` returns it with the columns.
 
 ## The possible computations
 
@@ -34,7 +34,7 @@ A name that is not declared gives a 400 error, with the list of everything `incl
 {"detail":"undeclared parameter: include=nope; allowed: details, details_count, has_big_line, max_price, quantity_total, state","instance":"/orders/columns","status":400,"title":"Bad Request","parameter":"include=nope"}
 ```
 
-A computation and a relation cannot have the same name: it is an [error in `urlQuery()`](/en/filters#an-error-in-urlquery), with the message `include declared twice: details`.
+A computation and a relation cannot have the same name: it is an [error in `declaration()`](/en/filters#an-error-in-declaration), with the message `include declared twice: details`.
 
 ## The path
 
@@ -46,7 +46,7 @@ What the path must reach depends on the computation:
 - `sum` and `avg` end on a number.
 - `min` and `max` end on a number, a date or a text: `includable.min("first_company", "customer.companyName")` is accepted.
 
-These paths are [errors in `urlQuery()`](/en/filters#an-error-in-urlquery):
+These paths are [errors in `declaration()`](/en/filters#an-error-in-declaration):
 
 - a field of the order itself, without a relation: `includable.max("last", "orderDate")` gives `max needs a path through a relation: orderDate`;
 - a sum on a relation instead of a field: `sum needs an attribute, not a relation: details`;
@@ -57,13 +57,13 @@ These paths are [errors in `urlQuery()`](/en/filters#an-error-in-urlquery):
 
 - **Count only some rows**: `.where(condition)` limits the computation to the elements that meet the condition. `has_big_line` says, for example, whether the order has at least one line of 10 items or more. The condition is written with your tool.
 - **A computation of your own**: for a value that is neither a count nor a sum, you write the expression yourself with `includable.custom(name, …)`. `state` is, for example, `"open"` when the order has no shipping date.
-- **Sort or filter on a computation**: the library does not do it. Your query does, with the expression your tool returns for the computation.
+- **Sort or filter on a computation**: this is not possible with `sort` or `filter`. You write it in your query, with the expression your tool returns for the computation.
 
 The code of these three cases is in [Computations with JPA](/en/computations-jpa) and [Computations with jOOQ](/en/computations-jooq).
 
 ## When there is nothing to compute
 
-When an order has no line, `count` is 0 and `exists` is `false`. `sum`, `avg`, `min` and `max` are `null`, as in SQL. The tests of the library check it; no Northwind order is without lines.
+When an order has no line, `count` is 0 and `exists` is `false`. `sum`, `avg`, `min` and `max` are `null`, as in SQL. A test checks it; no Northwind order is without lines.
 
 ## Computations of a relation
 

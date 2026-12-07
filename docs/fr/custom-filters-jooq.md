@@ -1,19 +1,19 @@
 # Filtre à toi avec jOOQ
 
-Cette page complète [Écrire ton propre filtre](/fr/custom-filters) avec ce qui est propre à jOOQ : le code, et ce qui n'existe pas.
+L'idée d'un filtre à toi est expliquée dans [Écrire ton propre filtre](/fr/custom-filters).
 
 ## Le code de cette page
 
-Un filtre à toi reçoit la valeur déjà convertie, dans le type écrit dans la fonction (`Boolean`, `LocalDate`), et rend une `Condition` de jOOQ. `convert(…)` et `validate(…)` marchent comme avec JPA.
+Un filtre à toi reçoit la valeur déjà convertie, dans le type écrit dans la fonction (`Boolean`, `LocalDate`), et rend une `Condition` de jOOQ. `convert(…)` et `validate(…)` sont expliqués dans [Écrire ton propre filtre](/fr/custom-filters).
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.jooq.Jooq.custom;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.custom;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import java.time.LocalDate;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -21,11 +21,11 @@ import org.jooq.Table;
 
 class OrderFilters {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
         // the columns of the table, read by name and type
         Field<String> status = orders.field("status", String.class);
         Field<LocalDate> orderDate = orders.field("order_date", LocalDate.class);
-        return UrlQuery.of(Jooq.model(orders))
+        return QueryDeclaration.of(Jooq.model(orders))
                 .filterables(
                         // the text true or false becomes a Boolean, then your lambda gives the jOOQ condition
                         custom("shipped", (Boolean shipped) -> shipped ? status.eq("SHIPPED") : status.ne("SHIPPED")),

@@ -20,7 +20,7 @@ La requête SQL lancée ne lit que ces trois colonnes :
 select o1_0.id,o1_0.freight,o1_0.status from orders o1_0 order by o1_0.order_date desc nulls last offset ? rows fetch first ? rows only
 ```
 
-Cette page explique ce que le client écrit et ce qu'il reçoit : c'est pareil avec JPA et avec jOOQ. La façon de lire les colonnes dans ton code, et le code complet, sont dans [Colonnes avec JPA](/fr/columns-jpa) et [Colonnes avec jOOQ](/fr/columns-jooq).
+Ce que le client écrit et ce qu'il reçoit est pareil avec JPA et avec jOOQ. Le code est dans [Colonnes avec JPA](/fr/columns-jpa) et [Colonnes avec jOOQ](/fr/columns-jooq).
 
 ## Choisir les colonnes : `fields`
 
@@ -48,11 +48,11 @@ Un nom qui n'est pas dans `selectables` donne une erreur 400. `fields=customer` 
 
 Ce refus vaut toujours, même avec `ignoreUnknownFilters()` et les autres réglages de [Paramètres inconnus](/fr/ignore-unknown).
 
-Une colonne est un champ rangé dans une colonne de la table, quel que soit son type : un texte, un nombre, une date, une énumération. Une relation (`customer`), une relation multiple (`details`) ou un chemin à travers une relation (`customer.companyName`) ne peuvent pas être dans `selectables`. Pour lire une colonne du client, utilise [les colonnes d'une relation](#les-colonnes-d-une-relation-fields-relation). Ces fautes, comme une colonne écrite deux fois, sont des [erreurs dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery). Ce qui compte comme colonne dépend de ton outil : voir [avec JPA](/fr/columns-jpa#ce-qui-compte-comme-colonne).
+Une colonne est un champ rangé dans une colonne de la table, quel que soit son type : un texte, un nombre, une date, une énumération. Une relation (`customer`), une relation multiple (`details`) ou un chemin à travers une relation (`customer.companyName`) ne peuvent pas être dans `selectables`. Pour lire une colonne du client, utilise [les colonnes d'une relation](#les-colonnes-d-une-relation-fields-relation). Ces fautes, comme une colonne écrite deux fois, sont des [erreurs dans `declaration()`](/fr/filters#une-erreur-dans-declaration). Ce qui compte comme colonne dépend de ton outil : voir [avec JPA](/fr/columns-jpa#ce-qui-compte-comme-colonne).
 
 ## Les colonnes d'une relation : `fields[relation]`
 
-Le client de l'API peut aussi lire des colonnes du client Northwind de chaque commande. Il demande la relation avec `include`, puis ses colonnes avec `fields[customer]` :
+Le client de l'API peut aussi lire des colonnes du `customer` de chaque commande (le client de la boutique). Il demande la relation avec `include`, puis ses colonnes avec `fields[customer]` :
 
 ```
 GET /orders/columns?include=customer&fields=id,freight&fields[customer]=id,company_name&sort=-order_date&size=2
@@ -76,7 +76,7 @@ Les règles, toutes vérifiées sur Northwind :
 - `fields[customer]` sans `include=customer` est vérifié, puis ignoré : `fields=id&fields[customer]=id` rend seulement `{"id":12}`.
 - `fields[customer]` sans `fields` suit la même règle : toutes les colonnes de la commande, plus celles demandées pour le client. `include=customer&fields[customer]=company_name` rend `id`, `order_date`, `shipped_date`, `freight`, `status` et `customer.company_name`.
 - Une colonne inconnue de la relation donne une erreur 400 : `fields[customer]=garbage` répond `undeclared parameter: fields[customer]=garbage; allowed: company_name, id`.
-- Seule une relation vers une seule entité peut avoir des colonnes. Une relation multiple répéterait chaque commande autant de fois qu'elle a de lignes. `fields[details]=quantity` donne une erreur 400 (`undeclared parameter: fields[details]; allowed: customer`), et `selectables("details", …)` est une [erreur dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery).
+- Seule une relation vers une seule entité peut avoir des colonnes. Une relation multiple répéterait chaque commande autant de fois qu'elle a de lignes. `fields[details]=quantity` donne une erreur 400 (`undeclared parameter: fields[details]; allowed: customer`), et `selectables("details", …)` est une [erreur dans `declaration()`](/fr/filters#une-erreur-dans-declaration).
 
 Ici, `include` ne charge pas d'entité : la requête rend des colonnes. Il dit seulement quelles relations peuvent ajouter des colonnes.
 

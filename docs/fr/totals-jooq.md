@@ -1,16 +1,15 @@
 # Sommes et regroupements avec jOOQ
 
-Cette page complète [Sommes et regroupements](/fr/totals) avec ce qui est propre à jOOQ : le code, et l'absence de piège.
+Le principe est dans [Sommes et regroupements](/fr/totals).
 
 ## Le code de cette page
 
-Avec jOOQ, ta requête est déjà une requête jOOQ : tu y mets `groupBy` et la condition de l'URL, `Translator.of(query).filters()`, qui est une `Condition` de jOOQ.
+Avec jOOQ, ta requête est déjà une requête jOOQ : tu y mets `groupBy` et la condition de l'URL, `query.filters()`, qui est une `Condition` de jOOQ.
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jooq.Translator;
+import io.github.josiasmk.querybuilder.jooq.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.jooq.DSLContext;
@@ -29,14 +28,14 @@ class OrderTotals {
         this.orders = orders;
     }
 
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Record> query) {
+    Map<String, BigDecimal> freightByCustomer(Query<Record> query) {
         Field<String> customer = orders.field("customer_id", String.class);
         // the grouping is yours: the sum of the freight of each customer
         Field<BigDecimal> total = DSL.sum(orders.field("freight", BigDecimal.class));
         return dsl.select(customer, total)
                 .from(orders)
                 // the filters of the URL apply before the grouping
-                .where(Translator.of(query).filters())
+                .where(query.filters())
                 .groupBy(customer)
                 .fetchMap(customer, total);
     }

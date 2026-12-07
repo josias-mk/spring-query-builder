@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev docs --port 4177",
-    "build": "vitepress build docs"
+    "build": "vitepress build docs",
+    "test": "node scripts/check-java-blocks.mjs"
   },
   "devDependencies": {
     "vitepress": "1.6.4"

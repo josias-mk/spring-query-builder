@@ -1,6 +1,6 @@
 # Calculs d'une relation avec jOOQ
 
-Cette page complète [Calculs d'une relation](/fr/computations-relations) avec ce qui est propre à jOOQ : le code, et le fait que les commandes ne demandent pas de seconde requête.
+Ce que le client écrit est expliqué dans [Calculs d'une relation](/fr/computations-relations).
 
 ## Le code de cette page
 
@@ -9,19 +9,19 @@ La relation est déclarée par `bind`, puis ses calculs par la seconde forme de 
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class CustomerComputations {
 
-    static UrlQueryDeclaration<Record> customers(Table<Record> customers) {
-        return UrlQuery.of(Jooq.model(customers))
+    static QueryDeclaration<Record, Query<Record>> customers(Table<Record> customers) {
+        return QueryDeclaration.of(Jooq.model(customers))
                 // allows sort=company_name, because the example URL writes it
                 .sortables(bind("company_name"))
                 // allows include=orders
@@ -39,8 +39,8 @@ class CustomerComputations {
 
 ## Une seule requête
 
-Avec JPA, les commandes sont lues dans une seconde requête. Avec jOOQ, `Translator.of(query).columns()` rend déjà une colonne `orders` : ses lignes sont les commandes du client, avec le calcul demandé dans chacune. Tu lis cette colonne dans la ligne du client, avec `row.get("orders", Result.class)`, sans second appel à la base.
+Avec jOOQ, `query.selects()` rend déjà une colonne `orders` : ses lignes sont les commandes du client, avec le calcul demandé dans chacune. Tu lis cette colonne dans la ligne du client, avec `row.get("orders", Result.class)`, sans second appel à la base.
 
-## Ce qui est refusé dans `urlQuery()`
+## Ce qui est refusé dans `declaration()`
 
 Les mêmes fautes sont refusées : des calculs sous une relation que `includables` ne déclare pas, et autre chose qu'un calcul sous une relation.

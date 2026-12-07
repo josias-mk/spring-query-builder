@@ -16,7 +16,7 @@ L'API répond :
 
 La commande 1 a deux lignes : 12 Chai et 2 Ikura, soit 14 articles.
 
-Cette page explique ce que le client écrit et ce qu'il reçoit : c'est pareil avec JPA et avec jOOQ. Le code complet, et ce qui est propre à ton outil, sont dans [Calculs avec JPA](/fr/computations-jpa) et [Calculs avec jOOQ](/fr/computations-jooq). Un calcul n'est pas un champ de la table : il se lit avec les colonnes que ton outil te donne (`Translator.of(query).columns()` avec jOOQ), pas avec `findAll` de Spring Data.
+Ce que le client écrit et ce qu'il reçoit est pareil avec JPA et avec jOOQ. Le code est dans [Calculs avec JPA](/fr/computations-jpa) et [Calculs avec jOOQ](/fr/computations-jooq). Un calcul n'est pas un champ de l'entité : `findAll` de Spring Data ne le rend pas. Avec JPA, tu le lis dans une requête de colonnes ; avec jOOQ, `query.selects()` le rend avec les colonnes.
 
 ## Les calculs possibles
 
@@ -34,7 +34,7 @@ Un nom qui n'est pas déclaré donne une erreur 400, avec la liste de tout ce qu
 {"detail":"undeclared parameter: include=nope; allowed: details, details_count, has_big_line, max_price, quantity_total, state","instance":"/orders/columns","status":400,"title":"Bad Request","parameter":"include=nope"}
 ```
 
-Un calcul et une relation ne peuvent pas porter le même nom : c'est une [erreur dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery), avec le message `include declared twice: details`.
+Un calcul et une relation ne peuvent pas porter le même nom : c'est une [erreur dans `declaration()`](/fr/filters#une-erreur-dans-declaration), avec le message `include declared twice: details`.
 
 ## Le chemin
 
@@ -46,7 +46,7 @@ Ce que le chemin doit atteindre dépend du calcul :
 - `sum` et `avg` finissent sur un nombre.
 - `min` et `max` finissent sur un nombre, une date ou un texte : `includable.min("first_company", "customer.companyName")` est accepté.
 
-Ces chemins sont des [erreurs dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery) :
+Ces chemins sont des [erreurs dans `declaration()`](/fr/filters#une-erreur-dans-declaration) :
 
 - un champ de la commande elle-même, sans relation : `includable.max("last", "orderDate")` donne `max needs a path through a relation: orderDate` ;
 - une somme sur une relation au lieu d'un champ : `sum needs an attribute, not a relation: details` ;
@@ -57,13 +57,13 @@ Ces chemins sont des [erreurs dans `urlQuery()`](/fr/filters#une-erreur-dans-url
 
 - **Compter seulement certaines lignes** : `.where(condition)` limite le calcul aux éléments qui respectent la condition. `has_big_line` dit par exemple si la commande a au moins une ligne de 10 articles ou plus. La condition s'écrit avec ton outil.
 - **Un calcul à toi** : pour une valeur qui n'est ni un compte ni une somme, tu écris l'expression toi-même avec `includable.custom(nom, …)`. `state` vaut par exemple `"open"` quand la commande n'a pas de date d'expédition.
-- **Trier ou filtrer sur un calcul** : la bibliothèque ne le fait pas. C'est ta requête qui le fait, avec l'expression que ton outil rend pour le calcul.
+- **Trier ou filtrer sur un calcul** : ce n'est pas possible avec `sort` ni `filter`. Tu l'écris dans ta requête, avec l'expression que ton outil rend pour le calcul.
 
 Le code de ces trois cas est dans [Calculs avec JPA](/fr/computations-jpa) et [Calculs avec jOOQ](/fr/computations-jooq).
 
 ## Quand il n'y a rien à calculer
 
-Quand une commande n'a aucune ligne, `count` vaut 0 et `exists` vaut `false`. `sum`, `avg`, `min` et `max` valent `null`, comme en SQL. Les tests de la bibliothèque le vérifient ; aucune commande de Northwind n'est sans ligne.
+Quand une commande n'a aucune ligne, `count` vaut 0 et `exists` vaut `false`. `sum`, `avg`, `min` et `max` valent `null`, comme en SQL. Un test le vérifie ; aucune commande de Northwind n'est sans ligne.
 
 ## Les calculs d'une relation
 

@@ -1,6 +1,6 @@
 # Calculs avec JPA
 
-Cette page complète [Calculs](/fr/computations) avec ce qui est propre à Spring Data JPA : le code, la requête JPA à toi, un calcul limité par `where`, un calcul à toi, et Hibernate.
+Ce que le client écrit est expliqué dans [Calculs](/fr/computations).
 
 ## Le code de cette page
 
@@ -9,20 +9,20 @@ Le dépôt déclare les calculs dans `includables`, à côté des relations :
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.jpa.JpaComputedQuery;
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.jpa.JpaComputedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.PredicateSpecification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
+    default QueryDeclaration<Order, Query<Order>> declaration() {
         // the lines of 10 items or more: used by has_big_line below
         PredicateSpecification<OrderDetail> bigLine =
                 (line, cb) -> cb.greaterThanOrEqualTo(line.<Integer>get("quantity"), 10);
@@ -30,7 +30,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
         JpaComputedQuery<Order> state = (order, context) -> context.builder().<String>selectCase()
                 .when(context.builder().isNull(order.get("shippedDate")), "open")
                 .otherwise("shipped");
-        return UrlQuery.of(Jpa.model(Order.class))
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .sortables(
                         bind("order_date"))
                 // computed values: include=details_count asks for the number of lines of each order
@@ -51,7 +51,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 }
 ```
 
-Le contrôleur et le dépôt sont `OrderColumnsController` et `OrderColumnsRepository` de la page [Colonnes](/fr/columns-jpa), sans rien changer. La ligne `Translator.of(query).computedSelections(root, cq, cb)` du dépôt ajoute les calculs demandés à côté des colonnes, dans la même requête SQL.
+Le contrôleur et le dépôt sont `OrderColumnsController` et `OrderColumnsRepository` de la page [Colonnes](/fr/columns-jpa), sans rien changer. La ligne `query.computedSelections(root, cq, cb)` du dépôt ajoute les calculs demandés à côté des colonnes, dans la même requête SQL.
 
 Sans `fields`, les calculs viennent après toutes les colonnes de `selectables`. Ici, le dépôt déclare `id` et `order_date` ; `GET /orders/columns?include=details_count&sort=order_date&size=2` répond :
 
@@ -99,7 +99,7 @@ Le calcul est une `JpaComputedQuery<Order>` : une fonction qui reçoit la comman
 
 ## Trier ou filtrer sur un calcul
 
-La bibliothèque ne trie pas et ne filtre pas sur un calcul. C'est ta requête JPA qui le fait, avec l'expression rendue par `Translator.of(query).computedSelections(…)`. Par exemple, pour trier par nombre de lignes décroissant : `cb.desc((Expression<?>) selection)`.
+`sort` et `filter` ne portent pas sur un calcul. Pour trier ou filtrer sur un calcul, écris-le dans ta requête JPA, avec l'expression rendue par `query.computedSelections(…)`. Par exemple, pour trier par nombre de lignes décroissant : `cb.desc((Expression<?>) selection)`.
 
 ## Les calculs et Hibernate
 

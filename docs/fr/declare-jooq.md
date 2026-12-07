@@ -1,28 +1,28 @@
-# Ce que l'URL peut demander avec jOOQ
+# Déclaration avec jOOQ
 
-Cette page complète [Ce que l'URL peut demander](/fr/declare) avec ce qui est propre à jOOQ : la table, les chemins, la déclaration nommée, et la lecture à la main.
+Ce qui ne dépend pas de l'outil est dans [Déclaration](/fr/declare).
 
 ## Le code de cette page
 
-La déclaration part d'une table jOOQ : `UrlQuery.of(Jooq.model(table))`. Les mêmes parties existent qu'avec JPA : `filterables`, `sortables`, `includables`, `selectables`, et les mêmes réglages.
+La déclaration part d'une table jOOQ : `QueryDeclaration.of(Jooq.model(table))`. Elle a les parties décrites dans [Déclaration](/fr/declare) : `filterables`, `sortables`, `includables`, `selectables`, et les mêmes réglages.
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderQueries {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
         // the paths follow the columns and foreign keys of the table orders
-        return UrlQuery.of(Jooq.model(orders))
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows filter[status], filter[country] (through the customer) and filter[product] (through the lines and their product)
                 .filterables(
                         bind("status"),
@@ -43,7 +43,7 @@ class OrderQueries {
 }
 ```
 
-La table peut venir du générateur de code de jOOQ ou de `DSLContext.meta()`. La bibliothèque lit ses colonnes et ses clés étrangères. Elle a besoin du schéma de la table pour trouver les tables qui pointent vers elle ; sans schéma, donne-les : `Jooq.model(table, tables)`.
+La table peut venir du générateur de code de jOOQ ou de `DSLContext.meta()`. Les chemins s'appuient sur les colonnes et les clés étrangères de la table. Pour trouver les tables qui pointent vers elle, il faut le schéma ; sans schéma, donne-les : `Jooq.model(table, tables)`.
 
 ## Écrire un chemin
 
@@ -64,12 +64,12 @@ Avec jOOQ, toutes les tables donnent le même type `Record` : donne un nom à ch
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.Declaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.Declaration;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -84,8 +84,8 @@ class OrderRepository {
     }
 
     @Declaration("orders")
-    UrlQueryDeclaration<Record> urlQuery() {
-        return UrlQuery.of(Jooq.model(orders))
+    QueryDeclaration<Record, Query<Record>> declaration() {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows filter[status]=SHIPPED and filter[country]=France
                 .filterables(bind("status"), bind("country", "customer.country"))
                 // allows sort=order_date and sort=-order_date
@@ -97,63 +97,9 @@ class OrderRepository {
 }
 ```
 
-Le dépôt est une classe à toi, pas une interface : `urlQuery()` n'a donc pas de `default`. La méthode peut être dans n'importe quel bean de l'application. Le contrôleur est dans [Démarrer avec jOOQ](/fr/start-jooq).
-
-## Sans Spring MVC
-
-Hors d'un contrôleur, tu lis les paramètres toi-même avec `read(…)`, qui prend un dictionnaire : chaque nom avec sa liste de valeurs.
-
-```java
-package com.example.northwind.order;
-
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
-import io.github.mkjosias.querybuilder.jooq.Translator;
-import java.util.List;
-import java.util.Map;
-import org.jooq.DSLContext;
-import org.jooq.Record;
-import org.jooq.Result;
-import org.jooq.Table;
-import org.springframework.stereotype.Component;
-
-@Component
-class ShippedOrdersReport {
-
-    private final DSLContext dsl;
-    private final Table<Record> orders;
-    private final UrlQueryDeclaration<Record> urlQuery;
-
-    @SuppressWarnings("unchecked")
-    ShippedOrdersReport(DSLContext dsl) {
-        this.dsl = dsl;
-        this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
-        // built once: a declaration does not change
-        this.urlQuery = UrlQuery.of(Jooq.model(orders))
-                .filterables(bind("status"))
-                .sortables(bind("order_date"))
-                .build();
-    }
-
-    Result<Record> shipped() {
-        // no HTTP request here: the parameters of the URL are written in code
-        ParsedQuery<Record> query = urlQuery.read(Map.of(
-                "filter[status]", List.of("SHIPPED"),
-                "sort", List.of("-order_date")));
-        Translator<Record> translator = Translator.of(query);
-        return dsl.select(translator.columns()).from(orders)
-                .where(translator.filters()).orderBy(translator.orderBy()).limit(20).fetch();
-    }
-}
-```
-
-`read` vérifie et refuse exactement comme pour un appel HTTP : `filter[debtor]` n'est pas déclaré dans cette classe, donc `Map.of("filter[debtor]", List.of("1"))` serait refusé avec une erreur 400.
+Le dépôt est une classe à toi, pas une interface : `declaration()` n'a donc pas de `default`. La méthode peut être dans n'importe quel bean de l'application. Le contrôleur est dans [Démarrer avec jOOQ](/fr/start-jooq).
 
 ## Ce qui n'existe pas avec jOOQ
 
 - Pas de vérification contre le modèle de JPA : jOOQ lit directement la table, et un chemin faux est refusé à la construction de la déclaration.
-- Pas de dépôt Spring Data : `urlQuery()` est une méthode de ta classe.
+- Pas de dépôt Spring Data : `declaration()` est une méthode de ta classe.

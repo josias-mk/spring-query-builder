@@ -1,19 +1,15 @@
 # Démarrer avec jOOQ
 
-Cette page complète [Démarrer](/fr/start) pour une application Spring Boot qui écrit ses requêtes avec jOOQ. Elle va jusqu'à la première réponse et suit l'exemple Northwind : une boutique, ses clients et leurs commandes.
+Pour une application Spring Boot qui écrit ses requêtes avec jOOQ, les étapes vont de l'ajout de la dépendance à la première réponse de l'API, avec l'exemple Northwind du dépôt GitHub `josias-mk/spring-query-builder` : une boutique, ses clients et leurs commandes. Les étapes communes à JPA et à jOOQ sont dans [Démarrer](/fr/start).
 
 ## 1. Ajouter la dépendance
-
-::: warning
-La version 0.1.0 n'est pas encore publiée sur Maven Central.
-:::
 
 Avec Gradle :
 
 ```kotlin
 dependencies {
-    implementation("io.github.josias-mk:query-builder-jooq:0.1.0")
-    implementation("io.github.josias-mk:query-builder-web:0.1.0")
+    implementation("io.github.josias-mk:query-builder-jooq:0.2.0")
+    implementation("io.github.josias-mk:query-builder-web:0.2.0")
 }
 ```
 
@@ -23,47 +19,45 @@ Avec Maven :
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-jooq</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-web</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
-`query-builder-jooq` traduit l'URL pour jOOQ ; `query-builder-web` donne la requête lue au contrôleur, et n'apporte pas JPA. Le module jOOQ demande Java 21, comme jOOQ 3.21. Ton application a déjà `spring-boot-starter-webmvc` et `spring-boot-starter-jooq`.
+`query-builder-jooq` te donne les colonnes, la condition et l'ordre pour jOOQ ; `query-builder-web` fait arriver `query` dans ton contrôleur, sans JPA. Le module jOOQ demande Java 21, comme jOOQ 3.21. Ton application a déjà `spring-boot-starter-webmvc` et `spring-boot-starter-jooq`.
 
 ## 2. Activer la bibliothèque
 
-Ajoute `@EnableUrlQuerySupport` sur la classe de ton application. C'est ce qui permet à ton contrôleur de recevoir l'URL déjà lue, à l'étape 4.
+Ajoute `@EnableQuerySupport` sur la classe de ton application. C'est ce qui permet à ton contrôleur de recevoir l'URL déjà lue, à l'étape 4.
 
 ```java
 package com.example.northwind;
 
-import io.github.mkjosias.querybuilder.web.EnableUrlQuerySupport;
+import io.github.josiasmk.querybuilder.web.EnableQuerySupport;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-@EnableUrlQuerySupport
+@EnableQuerySupport
 public class NorthwindApplication {}
 ```
 
 ## 3. Écrire ce que l'URL a le droit de demander
 
-Le dépôt est une classe à toi. Elle garde la déclaration dans une méthode `urlQuery()` qui porte un nom, et la requête jOOQ. Les chemins suivent les colonnes et les clés étrangères de la table : voir [Ce que l'URL peut demander avec jOOQ](/fr/declare-jooq).
+Avec jOOQ, le dépôt est une classe que tu écris. Elle contient la déclaration, dans la méthode `declaration()` marquée `@Declaration("orders")`, et la requête jOOQ. Les chemins suivent les colonnes et les clés étrangères de la table : voir [Déclaration avec jOOQ](/fr/declare-jooq).
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.Declaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
-import io.github.mkjosias.querybuilder.jooq.Translator;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.Declaration;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Result;
@@ -83,9 +77,9 @@ class OrderRepository {
     }
 
     @Declaration("orders")
-    UrlQueryDeclaration<Record> urlQuery() {
+    QueryDeclaration<Record, Query<Record>> declaration() {
         // the paths follow the columns and foreign keys of the table orders
-        return UrlQuery.of(Jooq.model(orders))
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows filter[status]=SHIPPED and filter[country]=France
                 .filterables(bind("status"), bind("country", "customer.country"))
                 // allows sort=order_date and sort=-order_date
@@ -95,16 +89,17 @@ class OrderRepository {
                 .build();
     }
 
-    Result<Record> findAll(ParsedQuery<Record> query, int size) {
-        Translator<Record> translator = Translator.of(query);
-        // columns = what to read, with the relations asked by include; filters = filters of the URL; orderBy = sort of the URL
-        return dsl.select(translator.columns()).from(orders)
-                .where(translator.filters()).orderBy(translator.orderBy()).limit(size).fetch();
+    Result<Record> findAll(Query<Record> query, int size) {
+        // selects = what to read, with the relations asked by include; filters = filters of the URL; orders = sort of the URL
+        return dsl.select(query.selects()).from(orders)
+                .where(query.filters()).orderBy(query.orders()).limit(size).fetch();
     }
 }
 ```
 
 Le client peut maintenant écrire `filter[status]`, `filter[country]`, `sort=order_date` et `include=customer`. Tout autre nom est refusé.
+
+Le type rendu par `declaration()`, `QueryDeclaration<Record, Query<Record>>`, dit deux choses : le type des lignes (`Record`) et le type de la requête lue (`Query<Record>`). Le second suit `Jooq.model(orders)` : c'est le type que ton contrôleur recevra à l'étape 4, et `findAll` s'en sert pour écrire la requête (`query.selects()`, `query.filters()`, `query.orders()`).
 
 ## 4. Recevoir l'URL lue dans le contrôleur
 
@@ -113,8 +108,8 @@ Le paramètre `@Declaration("orders")` choisit la déclaration du dépôt par so
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.Declaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.Declaration;
 import java.util.List;
 import org.jooq.Record;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -130,21 +125,71 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    // @Declaration("orders") picks the declaration named orders, the method urlQuery() of the repository
-    List<OrderResponse> index(@Declaration("orders") ParsedQuery<Record> query) {
-        return orders.findAll(query, 20).map(row -> OrderResponse.from(row, query));
+    // @Declaration("orders") picks the declaration named orders, the method declaration() of the repository
+    List<OrderResponse> index(@Declaration("orders") Query<Record> query) {
+        return orders.findAll(query, 20).map(OrderResponse::from);
     }
 }
 ```
 
-## 5. Choisir ce que l'API renvoie
+### Hors d'un contrôleur
 
-`OrderResponse` lit la ligne que jOOQ rend. Une relation demandée par `include` est une colonne remplie avec `multiset` ; `query.includes("customer")` dit si le client l'a demandée.
+Le paramètre `query` n'existe que dans un contrôleur. Dans un traitement planifié, ou dans une route fonctionnelle de Spring (où `request.params()` donne les paramètres), tu lis l'URL toi-même : `read(…)` prend un dictionnaire, chaque nom avec sa liste de valeurs, et rend le `Query` de ton outil.
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
+import java.util.List;
+import java.util.Map;
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.jooq.Result;
+import org.jooq.Table;
+import org.springframework.stereotype.Component;
+
+@Component
+class ShippedOrdersReport {
+
+    private final DSLContext dsl;
+    private final Table<Record> orders;
+    private final QueryDeclaration<Record, Query<Record>> declaration;
+
+    @SuppressWarnings("unchecked")
+    ShippedOrdersReport(DSLContext dsl) {
+        this.dsl = dsl;
+        this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
+        // built once: a declaration does not change
+        this.declaration = QueryDeclaration.of(Jooq.model(orders))
+                .filterables(bind("status"))
+                .sortables(bind("order_date"))
+                .build();
+    }
+
+    Result<Record> shipped() {
+        // no HTTP request here: the parameters of the URL are written in code
+        Query<Record> query = declaration.read(Map.of(
+                "filter[status]", List.of("SHIPPED"),
+                "sort", List.of("-order_date")));
+                return dsl.select(query.selects()).from(orders)
+                .where(query.filters()).orderBy(query.orders()).limit(20).fetch();
+    }
+}
+```
+
+`read` refuse exactement comme pour un appel HTTP : `Map.of("filter[debtor]", List.of("1"))` serait refusé avec une erreur 400, car `debtor` n'est pas déclaré.
+
+## 5. Choisir ce que l'API renvoie
+
+`OrderResponse` lit la ligne que jOOQ rend. Une relation demandée par `include` est une colonne remplie avec `multiset`. La réponse regarde la ligne, pas l'URL : `row.field("customer")` rend `null` quand la colonne n'est pas dans la ligne.
+
+```java
+package com.example.northwind.order;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.jooq.Record;
@@ -154,10 +199,10 @@ record OrderResponse(Integer id, LocalDate orderDate, BigDecimal freight, String
 
     record CustomerResponse(String id, String companyName, String city) {}
 
-    static OrderResponse from(Record row, ParsedQuery<Record> query) {
+    static OrderResponse from(Record row) {
         CustomerResponse customer = null;
-        // only if the URL has include=customer
-        if (query.includes("customer")) {
+        // the column customer is in the row only if the URL has include=customer
+        if (row.field("customer") != null) {
             // the relation is a column of the row, filled with several rows by multiset
             Result<?> customers = row.get("customer", Result.class);
             customer = customers.isEmpty() ? null : new CustomerResponse(
@@ -180,17 +225,17 @@ record OrderResponse(Integer id, LocalDate orderDate, BigDecimal freight, String
 ```java
 package com.example.northwind.system;
 
-import io.github.mkjosias.querybuilder.error.UrlQueryException;
+import io.github.josiasmk.querybuilder.error.QueryException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
-class UrlQueryExceptionHandler {
+class QueryExceptionHandler {
 
-    @ExceptionHandler(UrlQueryException.class)
-    ProblemDetail handle(UrlQueryException exception) {
+    @ExceptionHandler(QueryException.class)
+    ProblemDetail handle(QueryException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(exception.status()), exception.getMessage());
         problem.setProperty("parameter", exception.parameter());
         return problem;
@@ -198,7 +243,7 @@ class UrlQueryExceptionHandler {
 }
 ```
 
-C'est le même gestionnaire qu'avec JPA : la bibliothèque lève une `UrlQueryException`, qui porte le code HTTP et le paramètre en faute. **400** : le nom n'est pas dans ta déclaration. **422** : le nom est permis, mais la valeur ne se lit pas.
+Quand l'URL demande quelque chose d'interdit, une `QueryException` est levée, avec le code HTTP et le paramètre refusé ; ce gestionnaire en fait une réponse. **400** : le nom n'est pas dans ta déclaration. **422** : le nom est permis, mais la valeur ne se lit pas.
 
 ## Le résultat
 

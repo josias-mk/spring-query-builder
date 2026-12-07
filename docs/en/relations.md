@@ -19,7 +19,7 @@ The API answers, for the `content` part:
 
 Without `include=customer`, the `customer` field is `null`.
 
-This page explains what the client writes and what it receives: it is the same with JPA and with jOOQ. The complete code of the declaration and what is specific to your tool are in [Relations with JPA](/en/relations-jpa) and [Relations with jOOQ](/en/relations-jooq).
+What the client writes and what it receives is the same with JPA and with jOOQ. The code of the declaration is in [Relations with JPA](/en/relations-jpa) and [Relations with jOOQ](/en/relations-jooq).
 
 ## Load a relation: `bind`
 
@@ -71,13 +71,13 @@ A filter may compare a field of a to-many relation: `bind("product", "details.pr
 
 The word is required: `filter[product]=Chai` answers with a 400 error and the message `undeclared parameter: filter[product]; allowed: every, none, some`. On a field that does not go through a to-many relation, these words are refused with a 400 error.
 
-The client chooses this word only on a `bind` filter where it also chooses the comparison. A filter whose meaning your code fixes always keeps "at least one line" through a to-many relation, and the client writes no word:
+The client writes this word only on an ordinary `bind` filter, where it also chooses the comparison. When your code fixes the meaning of the filter, the filter keeps "at least one line" and the client writes no word. This is the case of:
 
 - a fixed comparison: with `bind("tag_like", "tags").compare(CONTAINS)`, `filter[tag_like]=SAL` returns the products that have at least one tag containing "sal": 4 and 6;
 - `anyMatch` and `allMatch`;
 - a filter of your own (`custom(…)`) that compares a field of a to-many relation. If it returns its own `Specification`, that one decides.
 
-They combine with every comparison: `filter[product][none][contains]=Cha` returns the orders without Chai or Chang: 3, 5, 8, 10 and 12. `filter[product][some][ne]=Chai` means "at least one line that is not Chai": it also returns order 1, which has an Ikura line. For "without Chai", write `[none]`.
+These words combine with every comparison: `filter[product][none][contains]=Cha` returns the orders without Chai or Chang: 3, 5, 8, 10 and 12. `filter[product][some][ne]=Chai` means "at least one line that is not Chai": it also returns order 1, which has an Ikura line. For "without Chai", write `[none]`.
 
 An order without any line passes `[none]` and `[every]`: it has no line that contradicts the comparison. It never passes `[some]`.
 

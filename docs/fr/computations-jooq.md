@@ -1,6 +1,6 @@
 # Calculs avec jOOQ
 
-Cette page complète [Calculs](/fr/computations) avec ce qui est propre à jOOQ : le code, la condition de `where`, et le calcul à toi.
+Ce que le client écrit est expliqué dans [Calculs](/fr/computations).
 
 ## Le code de cette page
 
@@ -9,19 +9,19 @@ Les calculs se déclarent avec `includable`, importé de `Jooq`. Les chemins sui
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderComputations {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
-        return UrlQuery.of(Jooq.model(orders))
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows sort=order_date, because the example URL writes it
                 .sortables(bind("order_date"))
                 // computed values: include=details_count asks for the number of lines of each order
@@ -33,7 +33,7 @@ class OrderComputations {
 }
 ```
 
-`GET /orders?include=details_count,quantity_total&sort=order_date` rend, pour les trois premières commandes, 2 lignes et 14 articles, 3 lignes et 31 articles, 1 ligne et 5 articles. `Translator.of(query).columns()` ajoute ces deux valeurs à la requête : tu les lis dans la ligne que jOOQ rend, sous le nom que le client a écrit, avec `row.get("details_count", Integer.class)`.
+`GET /orders?include=details_count,quantity_total&sort=order_date` rend, pour les trois premières commandes, 2 lignes et 14 articles, 3 lignes et 31 articles, 1 ligne et 5 articles. `query.selects()` ajoute ces deux valeurs à la requête : tu les lis dans la ligne que jOOQ rend, sous le nom que le client a écrit, avec `row.get("details_count", Integer.class)`.
 
 ## Compter seulement certaines lignes : `where`
 
@@ -42,18 +42,18 @@ class OrderComputations {
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderBigLines {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
-        return UrlQuery.of(Jooq.model(orders))
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // include=big_lines: the number of lines of 10 items or more of each order
                 .includables(
                         includable.count("big_lines", "order_details")
@@ -72,19 +72,19 @@ Pour une valeur qui n'est ni un compte ni une somme, tu écris l'expression jOOQ
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import java.math.BigDecimal;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderDoubleFreight {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
-        return UrlQuery.of(Jooq.model(orders))
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // include=double_freight: the freight of the order, times 2
                 .includables(
                         includable.custom("double_freight",
@@ -96,7 +96,7 @@ class OrderDoubleFreight {
 
 ## Trier ou filtrer sur un calcul
 
-La bibliothèque ne trie pas et ne filtre pas sur un calcul : c'est ta requête qui le fait.
+`sort` et `filter` ne portent pas sur un calcul. Pour trier ou filtrer sur un calcul, écris-le dans ta requête.
 
 ## Ce qui n'existe pas avec jOOQ
 

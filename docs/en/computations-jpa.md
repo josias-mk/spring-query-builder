@@ -1,6 +1,6 @@
 # Computations with JPA
 
-This page completes [Computations](/en/computations) with what is specific to Spring Data JPA: the code, the JPA query of your own, a computation limited by `where`, a computation of your own, and Hibernate.
+What the client writes is explained in [Computations](/en/computations).
 
 ## The code of this page
 
@@ -9,20 +9,20 @@ The repository declares the computations in `includables`, next to the relations
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.jpa.JpaComputedQuery;
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.jpa.JpaComputedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.PredicateSpecification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
+    default QueryDeclaration<Order, Query<Order>> declaration() {
         // the lines of 10 items or more: used by has_big_line below
         PredicateSpecification<OrderDetail> bigLine =
                 (line, cb) -> cb.greaterThanOrEqualTo(line.<Integer>get("quantity"), 10);
@@ -30,7 +30,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
         JpaComputedQuery<Order> state = (order, context) -> context.builder().<String>selectCase()
                 .when(context.builder().isNull(order.get("shippedDate")), "open")
                 .otherwise("shipped");
-        return UrlQuery.of(Jpa.model(Order.class))
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .sortables(
                         bind("order_date"))
                 // computed values: include=details_count asks for the number of lines of each order
@@ -51,7 +51,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 }
 ```
 
-The controller and the repository are `OrderColumnsController` and `OrderColumnsRepository` of the [Columns](/en/columns-jpa) page, unchanged. The line `Translator.of(query).computedSelections(root, cq, cb)` of the repository adds the requested computations next to the columns, in the same SQL query.
+The controller and the repository are `OrderColumnsController` and `OrderColumnsRepository` of the [Columns](/en/columns-jpa) page, unchanged. The line `query.computedSelections(root, cq, cb)` of the repository adds the requested computations next to the columns, in the same SQL query.
 
 Without `fields`, the computations come after every column of `selectables`. Here, the repository declares `id` and `order_date`; `GET /orders/columns?include=details_count&sort=order_date&size=2` answers:
 
@@ -99,7 +99,7 @@ The computation is a `JpaComputedQuery<Order>`: a function that receives the ord
 
 ## Sort or filter on a computation
 
-The library neither sorts nor filters on a computation. Your JPA query does it, with the expression returned by `Translator.of(query).computedSelections(…)`. For example, to sort by number of lines, largest first: `cb.desc((Expression<?>) selection)`.
+`sort` and `filter` do not apply to a computation. To sort or filter on a computation, write it in your JPA query, with the expression returned by `query.computedSelections(…)`. For example, to sort by number of lines, largest first: `cb.desc((Expression<?>) selection)`.
 
 ## Computations and Hibernate
 

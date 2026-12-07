@@ -1,6 +1,6 @@
 # Calculs d'une relation avec JPA
 
-Cette page donne le code JPA de [Calculs d'une relation](/fr/computations-relations).
+Ce que le client écrit est expliqué dans [Calculs d'une relation](/fr/computations-relations).
 
 ## Ce que fait le code
 
@@ -30,19 +30,19 @@ Seules les deux déclarations `includables` sont le sujet de cette page. `sortab
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecificationExecutor<Customer> {
 
-    default UrlQueryDeclaration<Customer> urlQuery() {
-        return UrlQuery.of(Jpa.model(Customer.class))
+    default QueryDeclaration<Customer, Query<Customer>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Customer.class))
                 // allows sort=company_name
                 .sortables(
                         bind("company_name"))
@@ -72,7 +72,7 @@ Le contrôleur reçoit `query`, le résultat de la lecture de l'URL. Il refuse l
 ```java
 package com.example.northwind.customer;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Pageable;
@@ -91,7 +91,7 @@ class CustomerOrdersController {
     }
 
     @GetMapping("/customers/with-orders")
-    List<Map<String, Object>> withOrders(ParsedQuery<Customer> query, Pageable pageable) {
+    List<Map<String, Object>> withOrders(Query<Customer> query, Pageable pageable) {
         // 1. the id is needed to put each order under its customer
         if (query.fields().stream().noneMatch(field -> field.name().equals("id"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fields must contain id");
@@ -107,9 +107,8 @@ Le dépôt fait les deux requêtes, dans une transaction en lecture seule. Les n
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
-import io.github.mkjosias.querybuilder.computed.ComputedRelation;
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.computed.ComputedRelation;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -135,15 +134,15 @@ class CustomerOrdersRepository {
         this.entityManager = entityManager;
     }
 
-    List<Map<String, Object>> read(ParsedQuery<Customer> query, Pageable pageable) {
+    List<Map<String, Object>> read(Query<Customer> query, Pageable pageable) {
         // 2. query 1: the customers of the page
         //    selections = columns to read, filters = filters of the URL, orders = sort of the URL
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Customer> root = cq.from(Customer.class);
-        cq.select(cb.tuple(Translator.of(query).selections(root)))
-                .where(Translator.of(query).filters().toPredicate(root, cq, cb))
-                .orderBy(Translator.of(query).orders(root, cb));
+        cq.select(cb.tuple(query.selects(root)))
+                .where(query.specification().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
         List<Tuple> customers = entityManager.createQuery(cq)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize())
@@ -165,7 +164,7 @@ class CustomerOrdersRepository {
     }
 
     // the orders of the given customers, grouped by customer id
-    private Map<String, List<Map<String, Object>>> ordersOf(ParsedQuery<Customer> query, List<String> customerIds) {
+    private Map<String, List<Map<String, Object>>> ordersOf(Query<Customer> query, List<String> customerIds) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> order = cq.from(Order.class);
@@ -176,7 +175,7 @@ class CustomerOrdersRepository {
         // the computed values asked in the URL, for example details_count
         for (ComputedRelation relation : query.computedRelations()) {
             if (relation.relation().equals("orders")) {
-                selections.addAll(Translator.of(query).computedSelections(relation, order, cq, cb));
+                selections.addAll(query.computedSelections(relation, order, cq, cb));
             }
         }
         // only the orders of the customers of the page
@@ -206,8 +205,8 @@ class CustomerOrdersRepository {
 ```
 
 1. Le contrôleur exige la colonne `id` parmi les colonnes lues, car elle sert à ranger les commandes sous leur client. Sans `fields`, toutes les colonnes de `selectables` sont lues, `id` compris. Si `fields` est écrit sans `id`, il répond par une erreur 400 : `fields=company_name&include=orders` est refusé.
-2. Le dépôt lit la page de clients, comme sur la page [Colonnes](/fr/columns-jpa). `Translator.of(query)` donne les trois pièces : les colonnes à lire, le filtre de l'URL et le tri de l'URL.
-3. Si le client de l'API a demandé `include=orders`, le dépôt lit dans une seconde requête les commandes de ces clients seulement (`in (…)`). `query.computedRelations()` liste les relations dont des calculs sont demandés ; `Translator.of(query).computedSelections(relation, order, cq, cb)` donne les calculs à lire, à partir de la commande.
+2. Le dépôt lit la page de clients, comme sur la page [Colonnes](/fr/columns-jpa). `Jpa` donne, à partir de `query`, les trois pièces : les colonnes à lire, le filtre de l'URL et le tri de l'URL.
+3. Si le client de l'API a demandé `include=orders`, le dépôt lit dans une seconde requête les commandes de ces clients seulement (`in (…)`). `query.computedRelations()` liste les relations dont des calculs sont demandés ; `query.computedSelections(relation, order, cq, cb)` donne les calculs à lire, à partir de la commande.
 4. Le dépôt range chaque commande sous son client. Un client sans commande reçoit un tableau vide.
 
 La page compte en clients, pas en commandes : `size=2` rend deux clients, quel que soit le nombre de leurs commandes, parce que les commandes sont lues à part.

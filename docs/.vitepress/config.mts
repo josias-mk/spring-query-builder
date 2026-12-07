@@ -22,12 +22,16 @@ function concept(lang: 'fr' | 'en', text: string, page: string, jpa: string, joo
   return {
     text,
     link: `/${lang}/${page}`,
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: jpa, link: `/${lang}/${page}-jpa` },
       { text: jooq, link: `/${lang}/${page}-jooq` },
     ],
   }
+}
+
+function nested(parent: ReturnType<typeof concept>, ...children: object[]) {
+  return { ...parent, items: [...parent.items, ...children] }
 }
 
 const en = (text: string, page: string) => concept('en', text, page, 'With JPA', 'With jOOQ')
@@ -55,13 +59,19 @@ export default defineConfig({
             text: 'Start',
             items: [
               { text: 'What the library does', link: '/en/' },
-              en('Getting started in six steps', 'start'),
+              en('Step by step', 'start'),
               en('Complete example', 'example'),
+              { text: 'The example model', link: '/en/model' },
             ],
           },
-          en('What the URL may ask', 'declare'),
+          nested(
+            en('Declaration', 'declare'),
+            { text: 'Exceptions', link: '/en/validate' },
+            { text: 'Ignore unknown parameters', link: '/en/ignore-unknown' },
+          ),
           {
             text: 'Filters',
+            collapsed: true,
             items: [
               { text: 'Filter by a field', link: '/en/filters' },
               en('Write your own filter', 'custom-filters'),
@@ -69,25 +79,24 @@ export default defineConfig({
             ],
           },
           en('Sorts', 'sorts'),
-          en('Relations', 'relations'),
+          {
+            text: 'Include',
+            collapsed: true,
+            items: [
+              en('Relations', 'relations'),
+              {
+                text: 'Computations',
+                collapsed: true,
+                items: [
+                  en('A value per row', 'computations'),
+                  en('A value per element of a relation', 'computations-relations'),
+                ],
+              },
+            ],
+          },
           en('Columns', 'columns'),
-          {
-            text: 'Computations',
-            items: [
-              en('A value per row', 'computations'),
-              en('A value per element of a relation', 'computations-relations'),
-            ],
-          },
-          en('Execute the query', 'execute'),
-          en('Sums and groupings', 'totals'),
+          nested(en('Execute the query', 'execute'), en('Sums and groupings', 'totals')),
           { text: 'Describe the API (OpenAPI)', link: '/en/openapi' },
-          {
-            text: 'Errors',
-            items: [
-              { text: 'Errors 400 and 422', link: '/en/validate' },
-              { text: 'Ignore unknown parameters', link: '/en/ignore-unknown' },
-            ],
-          },
         ],
       },
     },
@@ -108,13 +117,19 @@ export default defineConfig({
             text: 'Démarrer',
             items: [
               { text: 'Ce que fait la bibliothèque', link: '/fr/' },
-              fr('Démarrer en six étapes', 'start'),
+              fr('Pas à pas', 'start'),
               fr('Exemple complet', 'example'),
+              { text: "Le modèle de l'exemple", link: '/fr/model' },
             ],
           },
-          fr("Ce que l'URL peut demander", 'declare'),
+          nested(
+            fr('Déclaration', 'declare'),
+            { text: 'Exceptions', link: '/fr/validate' },
+            { text: 'Ignorer les paramètres inconnus', link: '/fr/ignore-unknown' },
+          ),
           {
             text: 'Filtres',
+            collapsed: true,
             items: [
               { text: 'Filtrer par un champ', link: '/fr/filters' },
               fr('Écrire ton propre filtre', 'custom-filters'),
@@ -122,25 +137,24 @@ export default defineConfig({
             ],
           },
           fr('Tris', 'sorts'),
-          fr('Relations', 'relations'),
+          {
+            text: 'Include',
+            collapsed: true,
+            items: [
+              fr('Relations', 'relations'),
+              {
+                text: 'Calculs',
+                collapsed: true,
+                items: [
+                  fr('Une valeur par ligne', 'computations'),
+                  fr("Une valeur par élément d'une relation", 'computations-relations'),
+                ],
+              },
+            ],
+          },
           fr('Colonnes', 'columns'),
-          {
-            text: 'Calculs',
-            items: [
-              fr('Une valeur par ligne', 'computations'),
-              fr("Une valeur par élément d'une relation", 'computations-relations'),
-            ],
-          },
-          fr('Exécuter la requête', 'execute'),
-          fr('Sommes et regroupements', 'totals'),
+          nested(fr('Exécuter la requête', 'execute'), fr('Sommes et regroupements', 'totals')),
           { text: "Décrire l'API (OpenAPI)", link: '/fr/openapi' },
-          {
-            text: 'Erreurs',
-            items: [
-              { text: 'Erreurs 400 et 422', link: '/fr/validate' },
-              { text: 'Ignorer les paramètres inconnus', link: '/fr/ignore-unknown' },
-            ],
-          },
         ],
       },
     },

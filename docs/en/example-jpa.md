@@ -1,16 +1,16 @@
 # A complete example with JPA
 
-The Northwind application of the repository (`examples/northwind`) sells goods to customers. A client opens the first page, of two orders, of the orders of the French customers with a freight above 20, newest first, with the customer of each order. The files of the `order` folder that this HTTP request goes through, in that order. The other folders (`customer`, `employee`, `product`) follow the same pattern.
+The Northwind application of the repository (`examples/northwind`) sells goods to customers. A client opens the first page, of two orders, of the orders of the French customers with a freight above 20, newest first, with the customer of each order. Here, in order, are the files of the `order` folder that this request goes through. The other folders (`customer`, `employee`, `product`) follow the same pattern.
 
 ```
 GET /orders?filter[country]=France&filter[freight][gt]=20&include=customer&sort=-order_date&paginate=2
   │
   1. application.properties    Spring reads page and paginate
-  2. NorthwindApplication      registers the argument of the library
+  2. NorthwindApplication      turns the library on
   3. OrderController           receives the argument `query` and passes it to the service
-  4. OrderService              `Translator.of(query)` gives filters() and sort(); findAll of Spring Data reads the database
-  5. UrlQueryExceptionHandler  a refused URL becomes a 400 or 422 answer
-  6. OrderRepository           urlQuery() says what the URL may ask
+  4. OrderService              `findAll(query.specification(), page)` reads the database: condition, order and requested relations
+  5. QueryExceptionHandler  a refused URL becomes a 400 or 422 answer
+  6. OrderRepository           declaration() says what the URL may ask
 ```
 
 `application.properties`: Spring reads `?paginate=2` (and `&page=2` for the next page). The other lines configure the database of the example.
@@ -22,7 +22,6 @@ spring.data.web.pageable.max-page-size=50
 
 spring.jackson.default-property-inclusion=non_null
 spring.jpa.open-in-view=false
-spring.jpa.properties.hibernate.default_batch_fetch_size=50
 spring.jpa.hibernate.ddl-auto=create
 spring.jpa.defer-datasource-initialization=true
 
@@ -30,25 +29,25 @@ spring.sql.init.mode=always
 spring.sql.init.data-locations=classpath:db/data.sql
 ```
 
-`NorthwindApplication.java`: one annotation registers the argument of `query-builder-web` (see [Getting started](/en/start-jpa#_2-turn-the-library-on)).
+`NorthwindApplication.java`: one annotation turns on `query-builder-web`, which gives the `query` parameter to the controllers (see [Getting started](/en/start-jpa#_2-turn-the-library-on)).
 
 ```java
 package com.example.northwind;
 
-import io.github.mkjosias.querybuilder.web.EnableUrlQuerySupport;
+import io.github.josiasmk.querybuilder.web.EnableQuerySupport;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-@EnableUrlQuerySupport
+@EnableQuerySupport
 public class NorthwindApplication {}
 ```
 
-`OrderController.java`: the argument `ParsedQuery<Order> query` is the result of reading the URL of each HTTP request. The declaration of what the URL may ask is not here: it is the method `urlQuery()` of the repository, `OrderRepository.java` ([What the URL may ask](/en/declare) gives the other places).
+`OrderController.java`: the argument `Query<Order> query` is the result of reading the URL of each HTTP request; its type follows the tool of the declaration (`Jpa.model`). The declaration of what the URL may ask is not here: it is the method `declaration()` of the repository, `OrderRepository.java` ([Declaration](/en/declare) gives the other places).
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -66,24 +65,23 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    Page<OrderResponse> index(ParsedQuery<Order> query, Pageable pageable) {
+    Page<OrderResponse> index(Query<Order> query, Pageable pageable) {
         return orders.search(query, pageable);
     }
 
     @GetMapping("/orders/{id}")
-    ResponseEntity<OrderResponse> show(@PathVariable int id, ParsedQuery<Order> query) {
+    ResponseEntity<OrderResponse> show(@PathVariable int id, Query<Order> query) {
         return orders.find(id, query).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 }
 ```
 
-`OrderService.java`: it translates the URL for Spring Data, reads the database and builds the response, in a read-only transaction.
+`OrderService.java`: it takes the condition from `query`, reads the database, loads the requested to-many relations and builds the response, in a read-only transaction.
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -102,17 +100,16 @@ class OrderService {
         this.orders = orders;
     }
 
-    Page<OrderResponse> search(ParsedQuery<Order> query, Pageable pageable) {
-        // the page number and size of Spring Data, with the sort of the URL
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        // the filters of the URL are the condition of findAll
-        return orders.findAll(Translator.of(query).filters(), pageRequest).map(order -> OrderResponse.from(order, query));
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        // the page number and size come from pageable; the filters, the sort and the relations from query
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification(), page).map(OrderResponse::from);
     }
 
-    Optional<OrderResponse> find(int id, ParsedQuery<Order> query) {
+    Optional<OrderResponse> find(int id, Query<Order> query) {
         // your own condition: the id of the path, added to the filters of the URL
         Specification<Order> thisOne = (order, criteria, cb) -> cb.equal(order.get("id"), id);
-        return orders.findOne(Translator.of(query).filters().and(thisOne)).map(order -> OrderResponse.from(order, query));
+        return orders.findOne(query.specification().and(thisOne)).map(OrderResponse::from);
     }
 }
 ```
@@ -122,7 +119,7 @@ class OrderService {
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.jpa.JpaFilterQuery;
+import io.github.josiasmk.querybuilder.jpa.JpaFilterQuery;
 import org.springframework.data.jpa.domain.Specification;
 
 final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
@@ -157,17 +154,16 @@ final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
 }
 ```
 
-`OrderResponse.java` and `CustomerResponse.java`: what the API sends. A relation that the client did not ask for is left out (`query.includes(…)` returns `false`); with `include=customer` it is there.
+`OrderResponse.java` and `CustomerResponse.java`: what the API sends. A relation that is not loaded is left out (`Hibernate.isInitialized(…)` returns `false`); with `include=customer`, `findAll` loads it and it is there. `findAll(query.specification(), page)` also loads the requested to-many relations (`details`).
 
 ```java
 package com.example.northwind.order;
 
 import com.example.northwind.customer.CustomerResponse;
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 record OrderResponse(
         Integer id,
@@ -178,17 +174,17 @@ record OrderResponse(
         CustomerResponse customer,
         List<Line> details) {
 
-    static OrderResponse from(Order order, ParsedQuery<Order> query) {
+    static OrderResponse from(Order order) {
         return new OrderResponse(
                 order.getId(),
                 order.getOrderDate(),
                 order.getShippedDate(),
                 order.getFreight(),
                 order.getStatus(),
-                query.includes("customer") && order.getCustomer() != null
+                order.getCustomer() != null && Hibernate.isInitialized(order.getCustomer())
                         ? CustomerResponse.from(order.getCustomer())
                         : null,
-                query.includes("details")
+                Hibernate.isInitialized(order.getDetails())
                         ? order.getDetails().stream().map(Line::from).toList()
                         : null);
     }
@@ -206,11 +202,10 @@ record OrderResponse(
 package com.example.northwind.customer;
 
 import com.example.northwind.order.Order;
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 public record CustomerResponse(
         String id,
@@ -222,17 +217,6 @@ public record CustomerResponse(
         List<Placed> shippedOrders) {
 
     public static CustomerResponse from(Customer customer) {
-        return from(customer, null, null);
-    }
-
-    public static CustomerResponse from(Customer customer, ParsedQuery<Customer> query) {
-        return from(
-                customer,
-                query.includes("orders") ? customer.getOrders() : null,
-                query.includes("shippedOrders") ? customer.getShippedOrders() : null);
-    }
-
-    private static CustomerResponse from(Customer customer, List<Order> orders, List<Order> shippedOrders) {
         Address address = customer.getAddress();
         return new CustomerResponse(
                 customer.getId(),
@@ -240,8 +224,12 @@ public record CustomerResponse(
                 customer.getContactName(),
                 address.getCountry(),
                 address.getCity(),
-                orders == null ? null : orders.stream().map(Placed::from).toList(),
-                shippedOrders == null ? null : shippedOrders.stream().map(Placed::from).toList());
+                Hibernate.isInitialized(customer.getOrders())
+                        ? customer.getOrders().stream().map(Placed::from).toList()
+                        : null,
+                Hibernate.isInitialized(customer.getShippedOrders())
+                        ? customer.getShippedOrders().stream().map(Placed::from).toList()
+                        : null);
     }
 
     public record Placed(Integer id, LocalDate orderDate, BigDecimal freight) {
@@ -253,31 +241,46 @@ public record CustomerResponse(
 }
 ```
 
-`OrderRepository.java`: the method `urlQuery()` says what the URL may ask, once ([What the URL may ask](/en/declare)); the library finds it by the entity of the argument. `FreightTotals` is a method of your own for sums, described in [Sums and groupings](/en/totals); the HTTP request of this page does not use it.
+`FreightTotals.java`: a method of your own for sums, described in [Sums and groupings](/en/totals). The HTTP request of this page does not use it.
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.condition.Operator.GREATER_THAN;
-import static io.github.mkjosias.querybuilder.filter.FilterRules.contains;
-import static io.github.mkjosias.querybuilder.UrlQuery.anyMatch;
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.hibernateFilter;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.includable;
+import java.math.BigDecimal;
+import java.util.Map;
+import org.springframework.data.jpa.domain.Specification;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+interface FreightTotals {
+
+    Map<String, BigDecimal> freightByCustomer(Specification<Order> where);
+}
+```
+
+`OrderRepository.java`: the method `declaration()` says what the URL may ask, once ([Declaration](/en/declare)); it is found thanks to the entity of the `query` parameter.
+
+```java
+package com.example.northwind.order;
+
+import static io.github.josiasmk.querybuilder.condition.Operator.GREATER_THAN;
+import static io.github.josiasmk.querybuilder.filter.FilterRules.contains;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.anyMatch;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.custom;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.hibernateFilter;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.includable;
+
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order>, FreightTotals {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
+    default QueryDeclaration<Order, Query<Order>> declaration() {
         Specification<Order> shipped = (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.SHIPPED);
-        return UrlQuery.of(Jpa.model(Order.class))
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 // what the client may write in filter[...]
                 .filterables(
                         bind("status"),
@@ -327,22 +330,22 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 }
 ```
 
-`UrlQueryExceptionHandler.java`: both exceptions of the library extend `UrlQueryException`, which carries the status and the parameter at fault.
+`QueryExceptionHandler.java`: turns a rejected URL into a 400 or 422 response (see [Exceptions](/en/validate)).
 
 ```java
 package com.example.northwind.system;
 
-import io.github.mkjosias.querybuilder.error.UrlQueryException;
+import io.github.josiasmk.querybuilder.error.QueryException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
-class UrlQueryExceptionHandler {
+class QueryExceptionHandler {
 
-    @ExceptionHandler(UrlQueryException.class)
-    ProblemDetail handle(UrlQueryException exception) {
+    @ExceptionHandler(QueryException.class)
+    ProblemDetail handle(QueryException exception) {
         // the HTTP status of the exception: 400 or 422
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(exception.status()), exception.getMessage());
         // the parameter of the URL that is refused
@@ -352,7 +355,7 @@ class UrlQueryExceptionHandler {
 }
 ```
 
-The entities (`Order`, `OrderDetail`, `Customer`, …) are plain JPA classes: see `examples/northwind/src/main/java/com/example/northwind`. The test data is `db/data.sql`. The customers have a sort of their own and a to-many relation limited to the shipped orders (`CustomerRepository`, `Customer`).
+The entities (`Order`, `OrderDetail`, `Customer`, …) are plain JPA classes, shown in [The example model](/en/model). The test data is `db/data.sql`. The customers have a sort of their own and a to-many relation limited to the shipped orders (`CustomerRepository`, `Customer`).
 
 ## What the API answers
 
@@ -373,8 +376,8 @@ The entities (`Order`, `OrderDetail`, `Customer`, …) are plain JPA classes: se
 | `/orders?filter[min_freight]=20` | the orders with a freight of 20 or more, by the Hibernate filter of the entity |
 | `/orders?filter[debtor]=57` | 400, unknown filter |
 | `/orders?filter[freight][lt]=5` | 400, comparison not allowed for the freight |
-| `/orders?include=media` | 400, relation missing from `urlQuery()` |
-| `/orders?sort=created_at` | 400, sort missing from `urlQuery()` |
+| `/orders?include=media` | 400, relation missing from `declaration()` |
+| `/orders?sort=created_at` | 400, sort missing from `declaration()` |
 | `/orders?filter[order_date][gte]=yesterday` | 422 on `filter.order_date` |
 | `/orders?filter[status]=LOST` | 422 on `filter.status` |
 | `/orders?paginate=500` | 50 rows at most (`max-page-size`) |

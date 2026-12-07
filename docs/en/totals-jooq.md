@@ -1,16 +1,15 @@
 # Sums and groupings with jOOQ
 
-This page completes [Sums and groupings](/en/totals) with what is specific to jOOQ: the code, and the absence of a trap.
+The principle is in [Sums and groupings](/en/totals).
 
 ## The code of this page
 
-With jOOQ, your query is already a jOOQ query: you put `groupBy` in it and the condition of the URL, `Translator.of(query).filters()`, which is a jOOQ `Condition`.
+With jOOQ, your query is already a jOOQ query: you put `groupBy` in it and the condition of the URL, `query.filters()`, which is a jOOQ `Condition`.
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jooq.Translator;
+import io.github.josiasmk.querybuilder.jooq.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.jooq.DSLContext;
@@ -29,14 +28,14 @@ class OrderTotals {
         this.orders = orders;
     }
 
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Record> query) {
+    Map<String, BigDecimal> freightByCustomer(Query<Record> query) {
         Field<String> customer = orders.field("customer_id", String.class);
         // the grouping is yours: the sum of the freight of each customer
         Field<BigDecimal> total = DSL.sum(orders.field("freight", BigDecimal.class));
         return dsl.select(customer, total)
                 .from(orders)
                 // the filters of the URL apply before the grouping
-                .where(Translator.of(query).filters())
+                .where(query.filters())
                 .groupBy(customer)
                 .fetchMap(customer, total);
     }

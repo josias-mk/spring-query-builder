@@ -1,6 +1,6 @@
 # Relations avec JPA
 
-Cette page complète [Relations](/fr/relations) avec ce qui est propre à Spring Data JPA : le code, le chargement des relations, et les relations limitées par `@SQLRestriction`.
+Ce que le client écrit avec `include` est expliqué dans [Relations](/fr/relations).
 
 ## Le code de cette page
 
@@ -9,18 +9,18 @@ Les exemples utilisent ce dépôt, sauf la dernière partie. Le contrôleur est 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 // a dot goes through a relation: the lines of the order (details), their product, its category
                 .filterables(
                         bind("product", "details.product.name"),
@@ -36,32 +36,61 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 }
 ```
 
-Sur cette page, `OrderResponse` montre aussi les lignes de la commande. Chaque relation n'est lue que si le client l'a demandée, ce que `query.includes(chemin)` dit. `query.includes("details")` est vrai avec `include=details` et aussi avec `include=details_product`, dont le chemin passe par `details` :
+Sur cette page, `OrderResponse` montre aussi les lignes de la commande. Chaque relation n'est lue que si elle est chargée, ce que `Hibernate.isInitialized(…)` dit : la réponse regarde l'entité, pas l'URL. `include=details` charge les lignes ; `include=details_product` charge les lignes et le produit de chacune, donc les deux rendent les lignes :
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
 import java.util.List;
+import org.hibernate.Hibernate;
 
 record OrderResponse(Integer id, String customer, List<Line> details) {
 
-    static OrderResponse from(Order order, ParsedQuery<Order> query) {
-        // each relation is read only if the URL asked for it
-        boolean withCustomer = query.includes("customer") && order.getCustomer() != null;
-        boolean withProduct = query.includes("details.product");
+    static OrderResponse from(Order order) {
+        // each relation is read only if it is loaded
+        boolean withCustomer = order.getCustomer() != null && Hibernate.isInitialized(order.getCustomer());
         return new OrderResponse(
                 order.getId(),
                 withCustomer ? order.getCustomer().getCompanyName() : null,
-                query.includes("details") ? order.getDetails().stream().map(detail -> Line.from(detail, withProduct)).toList() : null);
+                Hibernate.isInitialized(order.getDetails()) ? order.getDetails().stream().map(Line::from).toList() : null);
     }
 
     record Line(Integer quantity, String product) {
 
-        static Line from(OrderDetail detail, boolean withProduct) {
+        static Line from(OrderDetail detail) {
+            boolean withProduct = Hibernate.isInitialized(detail.getProduct());
             return new Line(detail.getQuantity(), withProduct ? detail.getProduct().getName() : null);
         }
+    }
+}
+```
+
+Le service passe `query` au dépôt, qui charge aussi les relations multiples de la page :
+
+```java
+package com.example.northwind.order;
+
+import io.github.josiasmk.querybuilder.jpa.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+class OrderService {
+
+    private final OrderRepository orders;
+
+    OrderService(OrderRepository orders) {
+        this.orders = orders;
+    }
+
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        // the page number and size come from pageable; the filters, the sort and the relations from query
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification(), page).map(OrderResponse::from);
     }
 }
 ```
@@ -70,10 +99,7 @@ record OrderResponse(Integer id, String customer, List<Line> details) {
 
 La relation est chargée dans la même requête SQL que les commandes. Il n'y a pas de requête SQL de plus par commande.
 
-Une relation multiple n'est pas jointe à la requête de la page. Hibernate la charge quand ta réponse la lit, en une seule requête SQL pour toutes les commandes de la page (sur PostgreSQL : `where d1_0.order_id = any (?)`, avec les numéros des commandes de la page). Une relation multiple de plus, ou un niveau de plus (`details_product`), coûte une requête de plus, jamais une par commande. Deux réglages le permettent :
-
-- `spring.jpa.properties.hibernate.default_batch_fetch_size=50` dans `application.properties`, pour que Hibernate charge les relations multiples de 50 commandes à la fois. Sans lui, il fait une requête par commande. Mets au moins la plus grande taille de page permise.
-- la réponse construite pendant que la session Hibernate est ouverte : c'est le cas par défaut avec Spring Boot (`spring.jpa.open-in-view=true`). Si tu le désactives, mets `@Transactional(readOnly = true)` sur la méthode du contrôleur.
+Une relation multiple relie une commande à plusieurs éléments : `details` sont les lignes d'une commande. Elle n'est pas jointe à la requête de la page. Si elle l'était, la base lirait les lignes de toutes les commandes avant de couper la page. `findAll` rend donc d'abord la page de commandes. Juste après, la bibliothèque lit les `details` de ces commandes, en une seule requête. Pour `GET /orders?include=details`, une page de 5 commandes coûte une requête de plus que sans `include`, quelle que soit la taille de la page. Une deuxième relation multiple ajoute une requête de plus. Un niveau de plus (`include=details_product` : le produit de chaque ligne) n'en ajoute aucune. Aucun réglage d'Hibernate n'est nécessaire.
 
 
 ## Une partie d'une relation multiple : `@SQLRestriction`
@@ -128,18 +154,18 @@ L'URL la demande comme toute autre relation, déclarée par `bind` :
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface CustomerRepository extends JpaRepository<Customer, String>, JpaSpecificationExecutor<Customer> {
 
-    default UrlQueryDeclaration<Customer> urlQuery() {
-        return UrlQuery.of(Jpa.model(Customer.class))
+    default QueryDeclaration<Customer, Query<Customer>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Customer.class))
                 // allows include=orders (all the orders) and include=shipped_orders (the shipped ones)
                 .includables(
                         bind("orders"),

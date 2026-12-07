@@ -10,7 +10,7 @@ GET /orders?sort=-order_date
 
 L'API rend les commandes 12, 11, 10, et ainsi de suite jusqu'à la commande 1, passée le 10 janvier 2026.
 
-Cette page explique ce que le client écrit et ce qu'il reçoit : c'est pareil avec JPA et avec jOOQ. Le code complet de la déclaration est dans [Tris avec JPA](/fr/sorts-jpa) et [Tris avec jOOQ](/fr/sorts-jooq).
+Ce que le client écrit et ce qu'il reçoit est pareil avec JPA et avec jOOQ. Le code complet de la déclaration est dans [Tris avec JPA](/fr/sorts-jpa) et [Tris avec jOOQ](/fr/sorts-jooq).
 
 `bind` relie le nom de l'URL au champ, comme pour un filtre. `bind("order_date")` trie sur le champ `orderDate`. `bind("company", "customer.companyName")` trie sur le nom de la société du client de la commande : le client écrit `sort=company`.
 
@@ -36,13 +36,13 @@ Sans `defaultSort` et sans `sort` dans l'URL, les lignes sont triées par leur c
 
 ## Les lignes sans valeur
 
-Une ligne sans valeur dans le champ trié vient toujours en dernier, que le tri soit croissant ou décroissant. La commande 6 n'a pas de frais de port : elle est la dernière avec `sort=freight` et aussi avec `sort=-freight`. La bibliothèque le demande à ton outil pour chaque tri : `nullsLast` de Spring Data avec JPA, `nullsLast()` de jOOQ avec jOOQ. Les tests de la bibliothèque le vérifient sur PostgreSQL et sur MySQL.
+Une ligne sans valeur dans le champ trié vient toujours en dernier, que le tri soit croissant ou décroissant. La commande 6 n'a pas de frais de port : elle est la dernière avec `sort=freight` et aussi avec `sort=-freight`. Pour chaque tri, la demande est faite à ton outil : `nullsLast` de Spring Data avec JPA, `nullsLast()` de jOOQ avec jOOQ. Des tests le vérifient sur PostgreSQL et sur MySQL.
 
 ## Deux lignes à égalité
 
 Quand deux lignes ont la même valeur dans le champ trié, la base de données ne garantit pas leur ordre. D'une page à la suivante, une ligne pourrait être montrée deux fois pendant qu'une autre ne serait jamais montrée.
 
-La bibliothèque l'empêche : elle ajoute la clé primaire à la fin de chaque tri (avec JPA, le champ marqué `@Id` ou `@EmbeddedId` ; avec jOOQ, la clé primaire de la table), si le tri ne la contient pas déjà. `sort=company` devient `order by company, id`.
+Pour l'éviter, la clé primaire est ajoutée à la fin de chaque tri (avec JPA, le champ marqué `@Id` ou `@EmbeddedId` ; avec jOOQ, la clé primaire de la table), si le tri ne la contient pas déjà. `sort=company` devient `order by company, id`.
 
 Exemple réel sur Northwind, avec PostgreSQL. « 100% Fruit_Market » a trois commandes : 7, 8 et 9. Le client les lit deux par deux, triées par société :
 
@@ -57,7 +57,7 @@ Chaque commande est sur une seule page.
 
 Un tri peut passer par une relation vers une seule entité. `bind("company", "customer.companyName")` passe par le client de la commande.
 
-Un tri ne peut pas passer par une relation multiple. Une commande a plusieurs lignes : `bind("quantity", "details.quantity")` n'a pas de sens, car il y a plusieurs quantités par commande. C'est une [erreur dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery), avec le message `a sort cannot go through a list`.
+Un tri ne peut pas passer par une relation multiple. Une commande a plusieurs lignes : `bind("quantity", "details.quantity")` n'a pas de sens, car il y a plusieurs quantités par commande. C'est une [erreur dans `declaration()`](/fr/filters#une-erreur-dans-declaration), avec le message `a sort cannot go through a list`.
 
 ## Un tri à toi : `custom`
 
@@ -65,4 +65,4 @@ Quand l'ordre ne vient pas d'un seul champ, tu l'écris toi-même avec `custom(n
 
 Un tri à toi prend sa place dans l'URL comme les autres : `sort=name_length,company_name` trie d'abord par longueur, puis par nom. Le code du tri dépend de ton outil : voir [Tris avec JPA](/fr/sorts-jpa#un-tri-a-toi-custom) et [Tris avec jOOQ](/fr/sorts-jooq#un-tri-a-toi-custom).
 
-Deux tris avec le même nom sont une [erreur dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery), avec le message `sort declared twice: name_length`.
+Deux tris avec le même nom sont une [erreur dans `declaration()`](/fr/filters#une-erreur-dans-declaration), avec le message `sort declared twice: name_length`.

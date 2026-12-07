@@ -19,14 +19,14 @@ filter[place]=France:Lyon
 
 ## Un filtre en une ligne : une fonction
 
-Le plus court est une fonction qui reçoit la valeur, déjà convertie, et rend la condition. Le type de la valeur s'écrit dans la fonction : `(LocalDate date) -> …`. La bibliothèque lit ce type et convertit le texte de l'URL avant d'appeler la fonction.
+Le plus court est une fonction qui reçoit la valeur, déjà convertie, et rend la condition. Le type de la valeur s'écrit dans la fonction : `(LocalDate date) -> …`. Le texte de l'URL est converti dans ce type avant que ta fonction soit appelée.
 
 - `filter[ordered_from]=2026-07-01` rend les commandes du 1ᵉʳ juillet 2026 ou après : 11 et 12. La condition compare le champ `orderDate` à la date.
 - `filter[shipped]=true` rend les 8 commandes expédiées, `filter[shipped]=false` les 4 autres. Le texte est converti en `Boolean`, et la fonction choisit la condition.
 
 La conversion suit les mêmes règles que pour un champ (voir [les types de valeur](/fr/filters#les-types-de-valeur)). `filter[ordered_from]=yesterday` répond par une erreur 422 : `unreadable value: yesterday`.
 
-Si tu n'écris pas le type, `value -> …`, la bibliothèque ne sait pas en quoi convertir. C'est une [erreur dans `urlQuery()`](/fr/declare#ce-qui-est-verifie-au-demarrage) : `filter shipped: the type of the value is unknown: write it in the lambda, (LocalDate date) -> …, or give convert(…)`.
+Si tu n'écris pas le type (`value -> …`), le texte de l'URL ne peut pas être converti. C'est une [erreur dans `declaration()`](/fr/declare#ce-qui-est-verifie-au-demarrage) : `filter shipped: the type of the value is unknown: write it in the lambda, (LocalDate date) -> …, or give convert(…)`.
 
 Un filtre à toi n'a pas de comparaison entre crochets : `filter[ordered_from][gt]=2026-07-01` est refusé par une erreur 400. Il attend une seule valeur : `filter[ordered_from]` répété est refusé par une erreur 422, `expected one value`.
 
@@ -47,5 +47,5 @@ Tu peux enchaîner plusieurs `validate`. Ils s'exécutent dans l'ordre, et le pr
 
 ## Le code, selon ton outil
 
-La condition que ton filtre rend dépend de ton outil : une `Specification` avec JPA, une `Condition` avec jOOQ. Le code complet de ces filtres, un filtre écrit en classe, et ce qui est propre à chaque outil sont dans [Filtre à toi avec JPA](/fr/custom-filters-jpa) et [Filtre à toi avec jOOQ](/fr/custom-filters-jooq). Un filtre écrit pour JPA ne compile pas dans une déclaration jOOQ, et l'inverse non plus.
+La condition que ton filtre rend dépend de ton outil : une `Specification` avec JPA, une `Condition` avec jOOQ. Le code complet de ces filtres, et le filtre écrit en classe, sont dans [Filtre à toi avec JPA](/fr/custom-filters-jpa) et [Filtre à toi avec jOOQ](/fr/custom-filters-jooq). Un filtre écrit pour JPA ne compile pas dans une déclaration jOOQ, et l'inverse non plus.
 

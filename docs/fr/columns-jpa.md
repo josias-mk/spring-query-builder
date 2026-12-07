@@ -1,12 +1,12 @@
 # Colonnes avec JPA
 
-Cette page complète [Colonnes](/fr/columns-jpa) avec ce qui est propre à Spring Data JPA : une route à part avec ta requête JPA, ce qui compte comme colonne, et le total d'une page.
+Ce que le client écrit dans `fields` est expliqué dans [Colonnes](/fr/columns).
 
 ## Pourquoi une route à part
 
 La méthode `findAll` de Spring Data rend toujours des entités entières. Elle ne sait pas lire seulement trois colonnes. La route `/orders` de [Démarrer](/fr/start-jpa) ne tient donc pas compte de `fields` : `GET /orders?fields=id` rend les mêmes champs qu'avant. Elle vérifie quand même le paramètre : `fields=garbage` y donne une erreur 400.
 
-Pour lire seulement certaines colonnes, tu écris une requête JPA à toi, dans une route à part. La bibliothèque lui donne les colonnes demandées, la condition et l'ordre.
+Pour lire seulement certaines colonnes, tu écris une requête JPA à toi, dans une route à part. Cette requête reçoit, dans `query`, les colonnes demandées, la condition et l'ordre.
 
 ## Le code de cette page
 
@@ -15,18 +15,18 @@ Le dépôt dit quelles colonnes le client peut demander, dans `selectables` :
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .filterables(
                         bind("status"))
                 .sortables(
@@ -55,7 +55,7 @@ Le contrôleur passe l'URL lue à un dépôt :
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Pageable;
@@ -72,7 +72,7 @@ class OrderColumnsController {
     }
 
     @GetMapping("/orders/columns")
-    List<Map<String, Object>> columns(ParsedQuery<Order> query, Pageable pageable) {
+    List<Map<String, Object>> columns(Query<Order> query, Pageable pageable) {
         return columns.read(query, pageable);
     }
 }
@@ -83,8 +83,7 @@ Le dépôt écrit la requête JPA, dans une transaction en lecture seule :
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
@@ -110,18 +109,18 @@ class OrderColumnsRepository {
         this.entityManager = entityManager;
     }
 
-    List<Map<String, Object>> read(ParsedQuery<Order> query, Pageable pageable) {
+    List<Map<String, Object>> read(Query<Order> query, Pageable pageable) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Order> root = cq.from(Order.class);
         // the columns asked in fields (every column of selectables without fields)
-        List<Selection<?>> selections = new ArrayList<>(Translator.of(query).selections(root));
+        List<Selection<?>> selections = new ArrayList<>(query.selects(root));
         // the computations asked in include
-        selections.addAll(Translator.of(query).computedSelections(root, cq, cb));
-        // selections = what to read, filters = filters of the URL, orders = sort of the URL
+        selections.addAll(query.computedSelections(root, cq, cb));
+        // selections = what to read, where = filters of the URL, orders = sort of the URL
         cq.select(cb.tuple(selections))
-                .where(Translator.of(query).filters().toPredicate(root, cq, cb))
-                .orderBy(Translator.of(query).orders(root, cb));
+                .where(query.specification().toPredicate(root, cq, cb))
+                .orderBy(query.orders(root, cb));
         return entityManager.createQuery(cq)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize())
@@ -145,17 +144,19 @@ class OrderColumnsRepository {
 Ce que fait chaque partie :
 
 - `cb.createTupleQuery()` prépare une requête JPA qui rend des `Tuple`. Un `Tuple` est une ligne de résultat qui ne contient que les colonnes choisies, au lieu d'une entité.
-- `Translator.of(query).selections(root)` donne les colonnes que le client a demandées dans `fields`, chacune nommée comme dans l'URL. Sans `fields`, elle donne toutes les colonnes de `selectables`.
-- `Translator.of(query).computedSelections(root, cq, cb)` donne les valeurs calculées demandées dans `include`. Elles sont expliquées dans [Calculs](/fr/computations). Sans elles, cette ligne n'ajoute rien.
-- `Translator.of(query).filters().toPredicate(root, cq, cb)` transforme la condition de l'URL en condition JPA, pour ta requête.
-- `Translator.of(query).orders(root, cb)` donne l'ordre de `sort`, y compris les [tris à toi](/fr/sorts#un-tri-a-toi-custom).
+- `query.selects(root)` donne les colonnes que le client a demandées dans `fields`, chacune nommée comme dans l'URL. Sans `fields`, elle donne toutes les colonnes de `selectables`.
+- `query.computedSelections(root, cq, cb)` donne les valeurs calculées demandées dans `include`. Elles sont expliquées dans [Calculs](/fr/computations). Sans elles, cette ligne n'ajoute rien.
+- `query.specification().toPredicate(root, cq, cb)` transforme la condition de l'URL en condition JPA, pour ta requête. Sur une requête qui rend des `Tuple`, la `Specification` ne charge aucune relation et ne pose pas d'ordre : c'est la ligne suivante qui ordonne.
+- `query.orders(root, cb)` donne l'ordre de `sort`, y compris les [tris à toi](/fr/sorts#un-tri-a-toi-custom).
 - `row` range chaque `Tuple` dans une `Map`, dont les clés sont les noms de l'URL.
+
+Si tu n'as besoin que du `where`, de l'`order by` et des colonnes de `fields`, `query.applyOn(cq, root, cb)` les pose en un seul appel. Ce dépôt écrit les lignes à la main parce qu'il ajoute aussi les calculs de `include`, que `applyOn` ne pose pas.
 
 ## Ce qui compte comme colonne
 
-Une colonne est un champ que JPA range dans une colonne de l'entité, quel que soit son type : un texte, un nombre, une date, une énumération, une `Duration`, une valeur convertie, une colonne JSON… Un champ d'un objet rangé dans l'entité est aussi une colonne : `bind("country", "address.country")` permet au client d'écrire `fields=id,country`. Une relation (`customer`), une relation multiple (`details`), l'objet rangé dans l'entité pris en entier (`address`) ou un chemin à travers une relation (`customer.companyName`) ne peuvent pas être dans `selectables`. Pour lire une colonne du client, utilise [les colonnes d'une relation](/fr/columns#les-colonnes-d-une-relation-fields-relation). Ces fautes, comme une colonne écrite deux fois, sont des [erreurs dans `urlQuery()`](/fr/filters#une-erreur-dans-urlquery).
+Une colonne est un champ que JPA range dans une colonne de l'entité, quel que soit son type : un texte, un nombre, une date, une énumération, une `Duration`, une valeur convertie, une colonne JSON… Un champ d'un objet rangé dans l'entité est aussi une colonne : `bind("country", "address.country")` permet au client d'écrire `fields=id,country`. Une relation (`customer`), une relation multiple (`details`), l'objet rangé dans l'entité pris en entier (`address`) ou un chemin à travers une relation (`customer.companyName`) ne peuvent pas être dans `selectables`. Pour lire une colonne du client, utilise [les colonnes d'une relation](/fr/columns#les-colonnes-d-une-relation-fields-relation). Ces fautes, comme une colonne écrite deux fois, sont des [erreurs dans `declaration()`](/fr/filters#une-erreur-dans-declaration).
 
 ## Le total pour une page
 
-Ce dépôt rend les lignes de la page, sans le nombre total de lignes. Si ton API doit donner ce total, écris une seconde requête JPA qui compte les lignes, avec la même condition `Translator.of(query).filters()`.
+Ce dépôt rend les lignes de la page, sans le nombre total de lignes. Si ton API doit donner ce total, écris une seconde requête JPA qui compte les lignes, avec la même condition `query.specification()`.
 

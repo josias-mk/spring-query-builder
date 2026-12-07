@@ -1,6 +1,6 @@
 # Sommes et regroupements avec JPA
 
-Cette page complète [Sommes et regroupements](/fr/totals) avec ce qui est propre à Spring Data JPA : le code, et le piège de `@Query`.
+Le principe est dans [Sommes et regroupements](/fr/totals).
 
 ## Le code de cette page
 
@@ -17,7 +17,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 interface FreightTotals {
 
-    // where = the filters of the URL, given by Translator.of(query).filters()
+    // where = the filters of the URL, given by query.specification()
     Map<String, BigDecimal> freightByCustomer(Specification<Order> where);
 }
 ```
@@ -62,23 +62,23 @@ class FreightTotalsImpl implements FreightTotals {
 }
 ```
 
-**3. Le dépôt** reçoit cette méthode en plus des siennes : `FreightTotals` s'ajoute à la liste de ses interfaces. Sa `urlQuery()` dit quels filtres le client peut écrire.
+**3. Le dépôt** reçoit cette méthode en plus des siennes : `FreightTotals` s'ajoute à la liste de ses interfaces. Sa `declaration()` dit quels filtres le client peut écrire.
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order>, FreightTotals {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .filterables(
                         bind("status"),
                         bind("country", "customer.address.country"))
@@ -92,8 +92,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -109,9 +108,9 @@ class OrderService {
         this.orders = orders;
     }
 
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Order> query) {
+    Map<String, BigDecimal> freightByCustomer(Query<Order> query) {
         // the library does not call freightByCustomer: it only gives the condition
-        return orders.freightByCustomer(Translator.of(query).filters());
+        return orders.freightByCustomer(query.specification());
     }
 }
 ```
@@ -121,7 +120,7 @@ class OrderService {
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -137,17 +136,19 @@ class OrderTotalsController {
     }
 
     @GetMapping("/orders/freight-by-customer")
-    Map<String, BigDecimal> freightByCustomer(ParsedQuery<Order> query) {
+    Map<String, BigDecimal> freightByCustomer(Query<Order> query) {
         return orders.freightByCustomer(query);
     }
 }
 ```
 
-## Le piège de `@Query`
+## Pourquoi pas une méthode `@Query`
 
-Ne passe pas la condition à une méthode `@Query`. Spring Data l'accepte sans erreur, et l'ignore. Avec une méthode `@Query("select o.customer.id, sum(o.freight) from Order o group by o.customer.id")` qui reçoit `Translator.of(query).filters()`, `filter[status]=SHIPPED` donne `BONAP` à 91,25 et `FRUIT` à 87,29 : les totaux de toutes leurs commandes, comme sans filtre. Essayé sur PostgreSQL avec Spring Data 2026.0.
+Une méthode `@Query` contient une requête écrite en texte (JPQL), qui ne change pas. Spring Data ne peut pas y ajouter la condition de l'URL. Si tu lui passes `query.specification()` en argument, il l'accepte sans erreur et ne s'en sert pas : le résultat n'est pas filtré.
 
-Deux autres façons existent, avec leurs limites :
+Exemple avec `@Query("select o.customer.id, sum(o.freight) from Order o group by o.customer.id")` : `filter[status]=SHIPPED` donne `BONAP` à 91,25 et `FRUIT` à 87,29, les mêmes totaux que sans filtre. Essayé sur PostgreSQL avec Spring Data 2026.0.
 
-- Une méthode `default` du dépôt peut appeler `findAll(where)` et additionner en Java. Elle charge toutes les lignes en mémoire : elle ne convient qu'aux petits résultats.
-- Un `@Query` dont la condition est écrite dans le texte JPQL (`where o.status = :status`) regroupe dans la base, mais les filtres de l'URL ne l'atteignent pas.
+C'est pourquoi la requête de cette page est écrite en Java, avec l'`EntityManager` : elle peut appliquer la condition de l'URL. Deux autres façons existent :
+
+- une méthode `default` du dépôt appelle `findAll(where)` et additionne en Java. Elle charge toutes les lignes en mémoire : elle ne convient qu'aux petits résultats ;
+- un `@Query` dont la condition est écrite dans son texte (`where o.status = :status`) additionne dans la base, mais les filtres de l'URL ne l'atteignent pas.

@@ -1,6 +1,6 @@
 # Tris avec jOOQ
 
-Cette page complète [Tris](/fr/sorts) avec ce qui est propre à jOOQ : le code, la clé primaire, et le tri à toi.
+Ce que le client écrit dans `sort` est expliqué dans [Tris](/fr/sorts).
 
 ## Le code de cette page
 
@@ -9,18 +9,18 @@ La déclaration part d'une table, et les chemins suivent ses colonnes et ses cl�
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class OrderSorts {
 
-    static UrlQueryDeclaration<Record> orders(Table<Record> orders) {
-        return UrlQuery.of(Jooq.model(orders))
+    static QueryDeclaration<Record, Query<Record>> orders(Table<Record> orders) {
+        return QueryDeclaration.of(Jooq.model(orders))
                 // allows sort=freight, sort=order_date, and sort=company (the company name of the customer)
                 .sortables(
                         bind("freight"),
@@ -33,11 +33,11 @@ class OrderSorts {
 }
 ```
 
-Le dépôt, le contrôleur et l'exécution sont ceux de [Démarrer avec jOOQ](/fr/start-jooq). `Translator.of(query).orderBy()` rend le tri : celui du client, puis la clé primaire de la table, pour qu'une ligne ne passe jamais sur deux pages.
+Le dépôt, le contrôleur et l'exécution sont ceux de [Démarrer avec jOOQ](/fr/start-jooq). `query.orders()` rend le tri : celui du client, puis la clé primaire de la table, pour qu'une ligne ne passe jamais sur deux pages.
 
 ## Le tri et la clé primaire
 
-La clé primaire est celle que jOOQ lit dans la table. Si ta requête regroupe les lignes (`group by`) et utilise `orderBy()`, ce tri contient aussi la clé primaire : dans ce cas, écris ton propre ordre.
+La clé primaire est celle que jOOQ lit dans la table. Si ta requête regroupe les lignes (`group by`) et utilise `query.orders()`, ce tri contient aussi la clé primaire, qui n'a pas sa place dans un `group by`. Dans ce cas, écris ton propre ordre.
 
 ## Un tri à toi : `custom`
 
@@ -46,20 +46,20 @@ Un tri à toi reçoit la table et le sens, et rend un `SortField` de jOOQ :
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.custom;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.custom;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
 
 class CustomerSorts {
 
-    static UrlQueryDeclaration<Record> customers(Table<Record> customers) {
-        return UrlQuery.of(Jooq.model(customers))
+    static QueryDeclaration<Record, Query<Record>> customers(Table<Record> customers) {
+        return QueryDeclaration.of(Jooq.model(customers))
                 .sortables(
                         bind("company_name"),
                         // your own sort: sort=name_length, or sort=-name_length when ascending is false

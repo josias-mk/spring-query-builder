@@ -20,7 +20,7 @@ The SQL query that runs reads only these three columns:
 select o1_0.id,o1_0.freight,o1_0.status from orders o1_0 order by o1_0.order_date desc nulls last offset ? rows fetch first ? rows only
 ```
 
-This page explains what the client writes and what it receives: it is the same with JPA and with jOOQ. How to read the columns in your code, and the complete code, are in [Columns with JPA](/en/columns-jpa) and [Columns with jOOQ](/en/columns-jooq).
+What the client writes and what it receives is the same with JPA and with jOOQ. The code is in [Columns with JPA](/en/columns-jpa) and [Columns with jOOQ](/en/columns-jooq).
 
 ## Choose the columns: `fields`
 
@@ -48,11 +48,11 @@ A name that is not in `selectables` gives a 400 error. `fields=customer` answers
 
 This rejection always applies, even with `ignoreUnknownFilters()` and the other settings of [Unknown parameters](/en/ignore-unknown).
 
-A column is a field stored in a column of the table, whatever its type: a text, a number, a date, an enum. A relation (`customer`), a to-many relation (`details`) or a path through a relation (`customer.companyName`) cannot be in `selectables`. To read a column of the customer, use [the columns of a relation](#the-columns-of-a-relation-fields-relation). These mistakes, like a column written twice, are [errors in `urlQuery()`](/en/filters#an-error-in-urlquery). What counts as a column depends on your tool: see [with JPA](/en/columns-jpa#what-counts-as-a-column).
+A column is a field stored in a column of the table, whatever its type: a text, a number, a date, an enum. A relation (`customer`), a to-many relation (`details`) or a path through a relation (`customer.companyName`) cannot be in `selectables`. To read a column of the customer, use [the columns of a relation](#the-columns-of-a-relation-fields-relation). These mistakes, like a column written twice, are [errors in `declaration()`](/en/filters#an-error-in-declaration). What counts as a column depends on your tool: see [with JPA](/en/columns-jpa#what-counts-as-a-column).
 
 ## The columns of a relation: `fields[relation]`
 
-The client of the API may also read columns of the Northwind customer of each order. It asks for the relation with `include`, then for its columns with `fields[customer]`:
+The client of the API may also read columns of the `customer` of each order (the customer of the shop). It asks for the relation with `include`, then for its columns with `fields[customer]`:
 
 ```
 GET /orders/columns?include=customer&fields=id,freight&fields[customer]=id,company_name&sort=-order_date&size=2
@@ -76,7 +76,7 @@ The rules, all checked on Northwind:
 - `fields[customer]` without `include=customer` is checked, then ignored: `fields=id&fields[customer]=id` returns only `{"id":12}`.
 - `fields[customer]` without `fields` follows the same rule: every column of the order, plus those asked for the customer. `include=customer&fields[customer]=company_name` returns `id`, `order_date`, `shipped_date`, `freight`, `status` and `customer.company_name`.
 - An unknown column of the relation gives a 400 error: `fields[customer]=garbage` answers `undeclared parameter: fields[customer]=garbage; allowed: company_name, id`.
-- Only a relation to a single entity may have columns. A to-many relation would repeat each order as many times as it has lines. `fields[details]=quantity` gives a 400 error (`undeclared parameter: fields[details]; allowed: customer`), and `selectables("details", …)` is an [error in `urlQuery()`](/en/filters#an-error-in-urlquery).
+- Only a relation to a single entity may have columns. A to-many relation would repeat each order as many times as it has lines. `fields[details]=quantity` gives a 400 error (`undeclared parameter: fields[details]; allowed: customer`), and `selectables("details", …)` is an [error in `declaration()`](/en/filters#an-error-in-declaration).
 
 Here, `include` loads no entity: the query returns columns. It only says which relations may add columns.
 

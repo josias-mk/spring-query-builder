@@ -19,14 +19,14 @@ filter[place]=France:Lyon
 
 ## A filter in one line: a function
 
-The shortest form is a function that receives the value, already converted, and returns the condition. The type of the value is written in the function: `(LocalDate date) -> …`. The library reads this type and converts the text of the URL before calling the function.
+The shortest form is a function that receives the value, already converted, and returns the condition. The type of the value is written in the function: `(LocalDate date) -> …`. The text of the URL is converted into this type before your function is called.
 
 - `filter[ordered_from]=2026-07-01` returns the orders of 1 July 2026 or later: 11 and 12. The condition compares the `orderDate` field with the date.
 - `filter[shipped]=true` returns the 8 shipped orders, `filter[shipped]=false` the 4 others. The text is converted to a `Boolean`, and the function chooses the condition.
 
 The conversion follows the same rules as for a field (see [value types](/en/filters#value-types)). `filter[ordered_from]=yesterday` answers with a 422 error: `unreadable value: yesterday`.
 
-If you do not write the type, `value -> …`, the library does not know what to convert to. It is an [error in `urlQuery()`](/en/declare#what-is-checked-at-startup): `filter shipped: the type of the value is unknown: write it in the lambda, (LocalDate date) -> …, or give convert(…)`.
+If you do not write the type (`value -> …`), the text of the URL cannot be converted. It is an [error in `declaration()`](/en/declare#what-is-checked-at-startup): `filter shipped: the type of the value is unknown: write it in the lambda, (LocalDate date) -> …, or give convert(…)`.
 
 A filter of your own has no comparison in brackets: `filter[ordered_from][gt]=2026-07-01` is rejected with a 400 error. It expects one value: a repeated `filter[ordered_from]` is rejected with a 422 error, `expected one value`.
 
@@ -47,5 +47,5 @@ You may chain several `validate`. They run in order, and the first that fails gi
 
 ## The code, depending on your tool
 
-The condition your filter returns depends on your tool: a `Specification` with JPA, a `Condition` with jOOQ. The complete code of these filters, a filter written as a class, and what is specific to each tool are in [Your own filter with JPA](/en/custom-filters-jpa) and [Your own filter with jOOQ](/en/custom-filters-jooq). A filter written for JPA does not compile in a jOOQ declaration, and the other way round neither.
+The condition your filter returns depends on your tool: a `Specification` with JPA, a `Condition` with jOOQ. The complete code of these filters, and the filter written as a class, are in [Your own filter with JPA](/en/custom-filters-jpa) and [Your own filter with jOOQ](/en/custom-filters-jooq). A filter written for JPA does not compile in a jOOQ declaration, and the other way round neither.
 

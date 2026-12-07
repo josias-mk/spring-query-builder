@@ -1,6 +1,6 @@
-# Execute with JPA: `filters()` and `sort()`
+# Execute with JPA: `specification()`
 
-This page completes [Execute the query](/en/execute) with what is specific to Spring Data JPA: the most common calls of your repository.
+What the library gives you is explained in [Execute the query](/en/execute).
 
 ## The code of this page
 
@@ -9,18 +9,18 @@ The repository is the one of [Getting started](/en/start-jpa). The controller ha
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 // allows filter[status]=SHIPPED and filter[country]=France
                 .filterables(
                         bind("status"),
@@ -39,7 +39,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -57,22 +57,22 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    Page<OrderResponse> index(ParsedQuery<Order> query, Pageable pageable) {
+    Page<OrderResponse> index(Query<Order> query, Pageable pageable) {
         return orders.search(query, pageable);
     }
 
     @GetMapping("/orders/{id}")
-    ResponseEntity<OrderResponse> show(@PathVariable int id, ParsedQuery<Order> query) {
+    ResponseEntity<OrderResponse> show(@PathVariable int id, Query<Order> query) {
         return orders.find(id, query).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/orders/count")
-    long count(ParsedQuery<Order> query) {
+    long count(Query<Order> query) {
         return orders.count(query);
     }
 
     @GetMapping("/orders/open")
-    Page<OrderResponse> open(ParsedQuery<Order> query, Pageable pageable) {
+    Page<OrderResponse> open(Query<Order> query, Pageable pageable) {
         return orders.searchOpen(query, pageable);
     }
 }
@@ -83,8 +83,7 @@ The service does the work of each route:
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -103,38 +102,59 @@ class OrderService {
         this.orders = orders;
     }
 
-    Page<OrderResponse> search(ParsedQuery<Order> query, Pageable pageable) {
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return orders.findAll(Translator.of(query).filters(), pageRequest).map(order -> OrderResponse.from(order, query));
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        // the page number and size come from pageable; the filters, the sort and the relations from query
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification(), page).map(OrderResponse::from);
     }
 
-    Optional<OrderResponse> find(int id, ParsedQuery<Order> query) {
+    Optional<OrderResponse> find(int id, Query<Order> query) {
         // your own condition: the id of the path, added to the filters of the URL
         Specification<Order> thisOne = (order, criteria, cb) -> cb.equal(order.get("id"), id);
-        return orders.findOne(Translator.of(query).filters().and(thisOne)).map(order -> OrderResponse.from(order, query));
+        return orders.findOne(query.specification().and(thisOne)).map(OrderResponse::from);
     }
 
-    long count(ParsedQuery<Order> query) {
+    long count(Query<Order> query) {
         // the number of orders that pass the filters of the URL
-        return orders.findBy(Translator.of(query).filters(), q -> q.count());
+        return orders.findBy(query.specification(), q -> q.count());
     }
 
-    Page<OrderResponse> searchOpen(ParsedQuery<Order> query, Pageable pageable) {
+    Page<OrderResponse> searchOpen(Query<Order> query, Pageable pageable) {
         // your own condition, added to the filters of the URL: the client cannot remove it
         Specification<Order> notCancelled = (order, criteria, cb) -> cb.notEqual(order.get("status"), OrderStatus.CANCELLED);
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        return orders.findAll(Translator.of(query).filters().and(notCancelled), pageRequest).map(order -> OrderResponse.from(order, query));
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification().and(notCancelled), page).map(OrderResponse::from);
     }
 }
 ```
 
-`OrderResponse` is the one of [Getting started](/en/start-jpa).
+The response `OrderResponse` is the one of [Getting started](/en/start-jpa): it puts the customer name only if it is loaded, which `include=customer` obtains.
+
+```java
+package com.example.northwind.order;
+
+import java.time.LocalDate;
+import org.hibernate.Hibernate;
+
+record OrderResponse(Integer id, LocalDate orderDate, OrderStatus status, String customer) {
+
+    static OrderResponse from(Order order) {
+        // the customer is read only if it is loaded: findAll loads it when the URL has include=customer
+        boolean withCustomer = order.getCustomer() != null && Hibernate.isInitialized(order.getCustomer());
+        return new OrderResponse(
+                order.getId(),
+                order.getOrderDate(),
+                order.getStatus(),
+                withCustomer ? order.getCustomer().getCompanyName() : null);
+    }
+}
+```
 
 ## A page: `findAll`
 
-`findAll(Translator.of(query).filters(), pageRequest)` returns a page of orders. It is the `/orders` route, explained step by step in [Getting started](/en/start-jpa#_4-receive-the-read-url-then-read-the-database).
+`orders.findAll(query.specification(), page)` returns a page of orders, sorted as the URL asks, with the relations asked by `include`. The page number and the size come from `pageable`. It is the `/orders` route, explained step by step in [Getting started](/en/start-jpa#_4-receive-the-read-url-then-read-the-database).
 
-The page and its size are not read by the library. Spring Data reads them itself in the URL, in the `Pageable`. By default, its parameters are called `page` (from 0) and `size`. `GET /orders?filter[country]=France&sort=-order_date&page=1&size=4` returns the second page of four French orders: 4 and 3, the two oldest of the six.
+The page and its size do not go through the library: Spring Data reads them in the URL and puts them in the `Pageable`. By default, its parameters are called `page` (from 0) and `size`. `GET /orders?filter[country]=France&sort=-order_date&page=1&size=4` returns the second page of four French orders: 4 and 3, the two oldest of the six.
 
 You change these names in `application.properties`, with the Spring Data settings: `spring.data.web.pageable.page-parameter`, `size-parameter`, `one-indexed-parameters` (pages counted from 1) and `max-page-size`. The Northwind example sets them this way: `?paginate=2` for the size, and pages that start at 1.
 
@@ -151,7 +171,7 @@ Each row is on one page only, even when the sort gives two rows the same value: 
 
 ## A count: `findBy`
 
-`findBy(Translator.of(query).filters(), q -> q.count())` counts the rows without reading them. `GET /orders/count?filter[country]=France` answers `6`.
+`findBy(query.specification(), q -> q.count())` counts the rows without reading them. `GET /orders/count?filter[country]=France` answers `6`.
 
 `include` has no effect on a count: nothing is loaded. `GET /orders/count?filter[country]=France&include=customer` also answers `6`.
 
@@ -159,7 +179,7 @@ Each row is on one page only, even when the sort gives two rows the same value: 
 
 ## Add a condition of your own: `and`
 
-A route may impose its own condition, on top of the client's. `/orders/open` never shows cancelled orders: `Translator.of(query).filters().and(notCancelled)`.
+A route may impose its own condition, on top of the client's. `/orders/open` never shows cancelled orders. `notCancelled` is the `Specification<Order>` written in `searchOpen` above; the route adds it to the condition of the client: `findAll(query.specification().and(notCancelled), page)`. Without a filter in the URL, `query.specification()` removes no order: `/orders/open` then returns every order that is not cancelled.
 
 - `GET /orders?filter[country]=Austria` returns orders 5 and 6.
 - `GET /orders/open?filter[country]=Austria` returns only order 5: order 6 is cancelled.
@@ -168,7 +188,7 @@ The client cannot remove your condition: it does not come from the URL.
 
 ## When `include` loads, and when it does not
 
-`include=customer` loads the customer in the same SQL query when you read entities: `findAll`, `findOne`, and a page of entities. A to-many relation (`include=details`) loads when your response reads it, in one query for the whole page: see [A to-many relation](/en/relations#a-to-many-relation). It loads nothing when no entity is read, as for a count, nor when your query returns columns instead of entities (see [Columns](/en/columns-jpa)).
+`include=customer` loads the customer in the same SQL query when you read entities: `findAll`, `findOne`, and a page of entities. A to-many relation (`include=details`) is loaded by `findAll` and `findOne` after the main query, in one query for the whole page: see [Relations with JPA](/en/relations-jpa#how-relations-are-loaded). It loads nothing when no entity is read, as for a count, nor when your query returns columns instead of entities (see [Columns](/en/columns-jpa)).
 
 ## See also
 

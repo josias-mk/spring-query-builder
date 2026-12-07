@@ -19,7 +19,7 @@ The API answers:
 
 `orders.details_count` reads "the `details_count` computation of each element of `orders`".
 
-This page explains what the client writes and what it receives: it is the same with JPA and with jOOQ. The complete code is in [Computations of a relation with JPA](/en/computations-relations-jpa) and [Computations of a relation with jOOQ](/en/computations-relations-jooq). The declaration uses the second form of `includables`: first the name of the relation, as declared in `includables(bind(…))`, then the computations of each of its elements.
+What the client writes and what it receives is the same with JPA and with jOOQ. The complete code is in [Computations of a relation with JPA](/en/computations-relations-jpa) and [Computations of a relation with jOOQ](/en/computations-relations-jooq). The declaration uses the second form of `includables`: first the name of the relation, as declared in `includables(bind(…))`, then the computations of each of its elements.
 
 ## What the client may write
 
@@ -31,9 +31,9 @@ This page explains what the client writes and what it receives: it is the same w
 
 A computation of the row itself and a computation of a relation may have the same name, because the name of the relation keeps them apart in the URL.
 
-## What is refused in `urlQuery()`
+## What is refused in `declaration()`
 
-These mistakes are [errors in `urlQuery()`](/en/filters#an-error-in-urlquery):
+These mistakes are [errors in `declaration()`](/en/filters#an-error-in-declaration):
 
 - computations under a relation that `includables` does not declare: `computations of an undeclared relation: orders`;
 - something other than a computation under a relation, for example `bind(…)`: `only computations can be declared under a relation: orders`.

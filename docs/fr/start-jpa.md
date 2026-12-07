@@ -1,19 +1,15 @@
 # Démarrer avec JPA
 
-Cette page complète [Démarrer](/fr/start) pour une application Spring Boot qui a déjà ses entités JPA. Elle va jusqu'à la première réponse et suit l'exemple Northwind du dépôt GitHub.
+Pour une application Spring Boot qui a déjà ses entités JPA, les étapes vont de l'ajout de la dépendance à la première réponse de l'API, avec l'exemple Northwind du dépôt GitHub `josias-mk/spring-query-builder`. Les étapes communes à JPA et à jOOQ sont dans [Démarrer](/fr/start).
 
 ## 1. Ajouter la dépendance
-
-::: warning
-La version 0.1.0 n'est pas encore publiée sur Maven Central.
-:::
 
 Avec Gradle :
 
 ```kotlin
 dependencies {
-    implementation("io.github.josias-mk:query-builder-jpa:0.1.0")
-    implementation("io.github.josias-mk:query-builder-web:0.1.0")
+    implementation("io.github.josias-mk:query-builder-jpa:0.2.0")
+    implementation("io.github.josias-mk:query-builder-web:0.2.0")
 }
 ```
 
@@ -23,51 +19,51 @@ Avec Maven :
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-jpa</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-web</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
-`query-builder-jpa` traduit l'URL pour Spring Data JPA ; `query-builder-web` donne la requête lue au contrôleur. Ton application a déjà `spring-boot-starter-webmvc` et `spring-boot-starter-data-jpa`.
+`query-builder-jpa` te donne la condition et l'ordre pour Spring Data JPA ; `query-builder-web` fait arriver `query` dans ton contrôleur. Ton application a déjà `spring-boot-starter-webmvc` et `spring-boot-starter-data-jpa`.
 
 ## 2. Activer la bibliothèque
 
-Ajoute `@EnableUrlQuerySupport` sur la classe de ton application. C'est ce qui permet à ton contrôleur de recevoir l'URL déjà lue, à l'étape 4.
+Ajoute `@EnableQuerySupport` sur la classe de ton application. C'est ce qui permet à ton contrôleur de recevoir l'URL déjà lue, à l'étape 4.
 
 ```java
 package com.example.northwind;
 
-import io.github.mkjosias.querybuilder.web.EnableUrlQuerySupport;
+import io.github.josiasmk.querybuilder.web.EnableQuerySupport;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-@EnableUrlQuerySupport
+@EnableQuerySupport
 public class NorthwindApplication {}
 ```
 
 ## 3. Écrire ce que l'URL a le droit de demander
 
-Ajoute une méthode `urlQuery()` à ton dépôt. Elle contient trois parties : `filterables`, `sortables` et `includables`.
+Ajoute une méthode `declaration()` à ton dépôt. Elle contient trois parties : `filterables`, `sortables` et `includables`.
 
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
-        return UrlQuery.of(Jpa.model(Order.class))
+    default QueryDeclaration<Order, Query<Order>> declaration() {
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 // allows filter[status]=SHIPPED and filter[country]=France
                 .filterables(
                         bind("status"),
@@ -91,9 +87,11 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
 
 Tout le reste est refusé. Par exemple, `filter[debtor]=57` donne une erreur 400, parce que `debtor` n'est pas dans `filterables`.
 
-Tu n'as rien d'autre à brancher. Ton contrôleur, à l'étape suivante, demande des `Order`. La bibliothèque cherche alors le dépôt des `Order`, `OrderRepository`, et appelle sa méthode `urlQuery()`.
+Le type rendu par la méthode, `QueryDeclaration<Order, Query<Order>>`, dit deux choses : l'entité (`Order`) et le type de la requête lue (`Query<Order>`). Le second suit `Jpa.model(Order.class)` : c'est le type que ton contrôleur recevra à l'étape 4.
 
-`JpaSpecificationExecutor<Order>` donne au dépôt la méthode `findAll(condition, page)` de Spring Data, dont l'étape 4 a besoin.
+Tu n'as rien d'autre à brancher. Ton contrôleur, à l'étape suivante, demande des `Order`. L'URL est alors lue avec la méthode `declaration()` du dépôt des `Order`, `OrderRepository`.
+
+Le dépôt `OrderRepository` étend `JpaSpecificationExecutor<Order>`, une interface de Spring Data. Elle ajoute les méthodes `findAll(specification, page)`, qui rend une page de commandes, et `findOne(specification)`, qui rend un `Optional<Order>` : la commande trouvée, ou rien. La bibliothèque n'impose aucune autre interface au dépôt.
 
 ## 4. Recevoir l'URL lue, puis lire la base
 
@@ -102,7 +100,7 @@ Le contrôleur reçoit l'URL déjà lue et la passe à un service. Il ne parle n
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -118,22 +116,21 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    Page<OrderResponse> index(ParsedQuery<Order> query, Pageable pageable) {
+    Page<OrderResponse> index(Query<Order> query, Pageable pageable) {
         return orders.search(query, pageable);
     }
 }
 ```
 
-- `query` est l'URL de l'appel, déjà lue et comparée à la déclaration `urlQuery()`. Si l'URL demande quelque chose d'interdit, ta méthode `index` n'est pas appelée : la bibliothèque lève une exception avant (étape 6).
+- `query` est l'URL de l'appel, déjà lue et comparée à la déclaration `declaration()`. Son type, `Query<Order>`, suit la déclaration : elle est écrite avec `Jpa.model(Order.class)`, donc la requête lue donne les pièces de Spring Data JPA. Si tu écris ici le `Query` du module jOOQ, l'application ne démarre pas. Si l'URL demande quelque chose d'interdit, ta méthode `index` n'est pas appelée : une exception est levée avant (étape 6).
 - `pageable` ne vient pas de la bibliothèque : Spring Data lit lui-même `page` et `size` dans l'URL.
 
-Le service traduit l'URL pour Spring Data, lit la base et fabrique la réponse, dans une transaction en lecture seule :
+Le service prend la condition de `query`, lit la base et fabrique la réponse, dans une transaction en lecture seule :
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
+import io.github.josiasmk.querybuilder.jpa.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -150,34 +147,65 @@ class OrderService {
         this.orders = orders;
     }
 
-    Page<OrderResponse> search(ParsedQuery<Order> query, Pageable pageable) {
-        // the page number and size of Spring Data, with the sort of the URL
-        PageRequest pageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Translator.of(query).sort());
-        // the filters of the URL are the condition of findAll
-        return orders.findAll(Translator.of(query).filters(), pageRequest).map(order -> OrderResponse.from(order, query));
+    Page<OrderResponse> search(Query<Order> query, Pageable pageable) {
+        // the page number and size come from pageable; the filters, the sort and the relations from query
+        PageRequest page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return orders.findAll(query.specification(), page).map(OrderResponse::from);
     }
 }
 ```
 
-- `Translator.of(query).filters()` est la condition, ici « le pays du client est France ». C'est une `Specification` de Spring Data.
-- `Translator.of(query).sort()` est l'ordre, ici « date de commande, la plus récente en premier ». C'est un `Sort` de Spring Data.
-- On garde le numéro de page et la taille de `pageable`, et on lui donne l'ordre de `query`, parce que c'est `query` qui a vérifié le paramètre `sort`.
+- Le service appelle `orders.findAll(query.specification(), page)`. `orders` est le dépôt des commandes. `query.specification()` est la `Specification` de Spring Data qui contient ce que la bibliothèque a lu dans l'URL : la condition (`filter[country]=France` : les commandes dont le client est en France), le tri (`sort=-order_date` : la commande la plus récente en premier) et les relations demandées (`include=customer`). `findAll` rend la page de commandes qui correspond.
+- Spring Data remplit aussi `pageable` avec le paramètre `sort` de l'URL, sans le contrôler. Pour `GET /orders?sort=-order_date`, `pageable` demande un tri sur un champ nommé `-order_date`, qui n'existe pas dans `Order` : `findAll` échoue. `PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())` crée une page avec seulement le numéro et la taille. Le tri vient de `query.specification()`, que la bibliothèque a lu et contrôlé avec la déclaration.
 - `orders.findAll(…)` est la méthode de Spring Data. Elle écrit la requête SQL avec la condition, l'ordre et la page, et l'exécute.
+
+### Hors d'un contrôleur
+
+Le paramètre `query` n'existe que dans un contrôleur. Dans un traitement planifié, ou dans une route fonctionnelle de Spring (où `request.params()` donne les paramètres), tu lis l'URL toi-même : `read(…)` prend un dictionnaire, chaque nom avec sa liste de valeurs, et rend le `Query` de ton outil.
+
+```java
+package com.example.northwind.order;
+
+import io.github.josiasmk.querybuilder.jpa.Query;
+import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+
+@Component
+class ShippedOrdersReport {
+
+    private final OrderRepository orders;
+
+    ShippedOrdersReport(OrderRepository orders) {
+        this.orders = orders;
+    }
+
+    List<Integer> shippedIds() {
+        // no HTTP request here: the parameters of the URL are written in code
+        Query<Order> query = orders.declaration().read(Map.of(
+                "filter[status]", List.of("SHIPPED"),
+                "sort", List.of("order_date")));
+        return orders.findAll(query.specification(), PageRequest.of(0, 20)).map(Order::getId).toList();
+    }
+}
+```
+
+`read` refuse exactement comme pour un appel HTTP : `Map.of("filter[debtor]", List.of("1"))` serait refusé avec une erreur 400, car `debtor` n'est pas déclaré. Hors du module web, rien ne vérifie la déclaration au démarrage : appelle toi-même `Jpa.validate(orders.declaration(), entityManagerFactory.getMetamodel())`.
 
 ## 5. Choisir ce que l'API renvoie
 
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.ParsedQuery;
-import io.github.mkjosias.querybuilder.jpa.Translator;
 import java.time.LocalDate;
+import org.hibernate.Hibernate;
 
 record OrderResponse(Integer id, LocalDate orderDate, OrderStatus status, String customer) {
 
-    static OrderResponse from(Order order, ParsedQuery<Order> query) {
-        // true only if the URL has include=customer
-        boolean withCustomer = query.includes("customer") && order.getCustomer() != null;
+    static OrderResponse from(Order order) {
+        // the customer is read only if it is loaded: findAll loads it when the URL has include=customer
+        boolean withCustomer = order.getCustomer() != null && Hibernate.isInitialized(order.getCustomer());
         return new OrderResponse(
                 order.getId(),
                 order.getOrderDate(),
@@ -187,24 +215,26 @@ record OrderResponse(Integer id, LocalDate orderDate, OrderStatus status, String
 }
 ```
 
-`query.includes("customer")` dit si le client de l'API a demandé `include=customer`. Avec, la bibliothèque charge le client dans la même requête SQL que les commandes. Sans, la réponse met `null` à la place du nom, et le client n'est jamais lu.
+La réponse ne regarde pas l'URL : elle regarde ce que l'entité contient. `Hibernate.isInitialized(order.getCustomer())` dit si le client est chargé. Avec `include=customer`, `findAll` le charge dans la même requête SQL que les commandes. Sans `include`, l'entité ne garde qu'une référence vide : lire le nom ferait une requête de plus, ou échouerait si la transaction est finie. La réponse met alors `null` à la place du nom. `order.getCustomer() != null` couvre une commande sans client.
+
+Avec `include=customer`, la requête de la page joint le client : une commande a un seul client, donc chaque commande arrive avec son client, en une seule requête SQL. Une relation multiple relie une commande à plusieurs éléments : `details` sont les lignes d'une commande. Les `details` ne sont pas joints : ils sont chargés dans une requête de plus, juste après la page. Voir [Relations](/fr/relations-jpa).
 
 ## 6. Répondre quand l'URL est refusée
 
 ```java
 package com.example.northwind.system;
 
-import io.github.mkjosias.querybuilder.error.UrlQueryException;
+import io.github.josiasmk.querybuilder.error.QueryException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
-class UrlQueryExceptionHandler {
+class QueryExceptionHandler {
 
-    @ExceptionHandler(UrlQueryException.class)
-    ProblemDetail handle(UrlQueryException exception) {
+    @ExceptionHandler(QueryException.class)
+    ProblemDetail handle(QueryException exception) {
         // the HTTP status of the exception: 400 or 422
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(exception.status()), exception.getMessage());
         // the parameter of the URL that is refused
@@ -214,7 +244,7 @@ class UrlQueryExceptionHandler {
 }
 ```
 
-Quand l'URL demande quelque chose d'interdit, la bibliothèque lève une `UrlQueryException`. Elle porte le code HTTP à renvoyer et le paramètre en faute. Ce gestionnaire en fait une réponse JSON au format standard `ProblemDetail` de Spring.
+Quand l'URL demande quelque chose d'interdit, une `QueryException` est levée. Elle porte le code HTTP à renvoyer et le paramètre refusé. Ce gestionnaire en fait une réponse JSON au format standard `ProblemDetail` de Spring.
 
 - **400** : le client demande un nom qui n'est pas dans ta déclaration.
 - **422** : le nom est permis, mais la valeur ne se lit pas, par exemple une date mal écrite.

@@ -1,6 +1,6 @@
 # Filtre à toi avec JPA
 
-Cette page complète [Écrire ton propre filtre](/fr/custom-filters) avec ce qui est propre à Spring Data JPA : le code, le filtre en classe, la condition sans `Specification`, et le filtre Hibernate.
+L'idée d'un filtre à toi est expliquée dans [Écrire ton propre filtre](/fr/custom-filters).
 
 ## Le code de cette page
 
@@ -9,12 +9,12 @@ Les exemples utilisent ce dépôt. Le contrôleur et `OrderResponse` sont ceux d
 ```java
 package com.example.northwind.order;
 
-import static io.github.mkjosias.querybuilder.condition.Conditions.field;
-import static io.github.mkjosias.querybuilder.jpa.Jpa.custom;
+import static io.github.josiasmk.querybuilder.condition.Conditions.field;
+import static io.github.josiasmk.querybuilder.jpa.Jpa.custom;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jpa.Jpa;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jpa.Query;
+import io.github.josiasmk.querybuilder.jpa.Jpa;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -24,9 +24,9 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificationExecutor<Order> {
 
-    default UrlQueryDeclaration<Order> urlQuery() {
+    default QueryDeclaration<Order, Query<Order>> declaration() {
         Specification<Order> shipped = (order, query, cb) -> cb.equal(order.get("status"), OrderStatus.SHIPPED);
-        return UrlQuery.of(Jpa.model(Order.class))
+        return QueryDeclaration.of(Jpa.model(Order.class))
                 .filterables(
                         // the text of filter[ordered_from] becomes a LocalDate, then your lambda gives the condition
                         custom("ordered_from", (LocalDate date) -> (order, query, cb) -> cb.greaterThanOrEqualTo(order.get("orderDate"), date)),
@@ -41,9 +41,9 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         // a filter written as a class: PlaceFilter, below
                         custom("place", new PlaceFilter()),
                         // you receive the raw text and the conversion yourself; here the text is not read
-                        UrlQuery.custom("not_shipped", (raw, conversion) -> field(Order::getShippedDate).isEmpty()))
+                        QueryDeclaration.custom("not_shipped", (raw, conversion) -> field(Order::getShippedDate).isEmpty()))
                 .sortables(
-                        UrlQuery.bind("order_date"))
+                        QueryDeclaration.bind("order_date"))
                 .build();
     }
 }
@@ -57,7 +57,7 @@ Quand le filtre a plusieurs étapes, une classe les range mieux. Tu implémentes
 ```java
 package com.example.northwind.order;
 
-import io.github.mkjosias.querybuilder.jpa.JpaFilterQuery;
+import io.github.josiasmk.querybuilder.jpa.JpaFilterQuery;
 import org.springframework.data.jpa.domain.Specification;
 
 final class PlaceFilter implements JpaFilterQuery<Order, PlaceFilter.Place> {
@@ -100,13 +100,13 @@ Dans le dépôt, `custom("place", new PlaceFilter())` branche la classe :
 
 Une `IllegalArgumentException` levée dans `convert` ou `validate` donne une erreur 422 avec son message. Une autre exception levée par la conversion donne une erreur 422 avec `unreadable value: …`.
 
-## Une condition sans JPA : `UrlQuery.custom`
+## Une condition sans JPA : `QueryDeclaration.custom`
 
-Tu peux aussi écrire la condition avec les mots de la bibliothèque, qui ne dépendent d'aucune base de données. Le module de la base la traduit ensuite. Le jour où un autre module de base existera, ce filtre marchera sans changement.
+Tu peux aussi écrire la condition avec les mots de Spring Query Builder (`field(…)`, `and`, `or`), qui ne dépendent ni de JPA ni de jOOQ. Le module de ton outil la convertit ensuite en `Specification`.
 
 Le filtre `not_shipped` du dépôt garde les commandes sans date d'expédition : `filter[not_shipped]=yes` rend les commandes 4, 6, 9 et 12. Il ne lit pas la valeur : n'importe quelle valeur non vide l'allume.
 
-`UrlQuery.custom(nom, (raw, conversion) -> condition)` reçoit le texte de l'URL (`raw`) et l'outil de conversion (`conversion`), pour lire la valeur si tu en as besoin. `field(Order::getShippedDate)` désigne un champ de l'entité par son getter.
+`QueryDeclaration.custom(nom, (raw, conversion) -> condition)` reçoit le texte de l'URL (`raw`) et l'outil de conversion (`conversion`), pour lire la valeur si tu en as besoin. `field(Order::getShippedDate)` désigne un champ de l'entité par son getter.
 
 Les mots possibles sont ceux des comparaisons de l'URL :
 

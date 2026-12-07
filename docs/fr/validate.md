@@ -1,82 +1,97 @@
-# Erreurs 400 et 422
+# Exceptions : quand l'URL est refusée
 
-Quand l'URL demande quelque chose que `urlQuery()` ne permet pas, la bibliothèque refuse l'appel avant toute requête SQL. Ta méthode de contrôleur n'est pas appelée. Le client reçoit l'une de deux erreurs :
+Quand le client écrit dans l'URL quelque chose que ta déclaration n'autorise pas, ton contrôleur n'est pas appelé : une exception `QueryException` est levée à la place. Ton gestionnaire d'erreurs la transforme en réponse HTTP. Il y a deux sortes de refus :
 
-- **400** : il demande un nom ou une comparaison qui n'est pas permis.
-- **422** : le nom est permis, mais la valeur ne se lit pas.
+- **400** : le client a écrit un nom, une comparaison ou un mot que ta déclaration n'a pas, ou un crochet mal écrit. Exemple : `filter[debtor]=57`, alors que `debtor` n'est pas déclaré.
+- **422** : le nom est déclaré, mais la valeur ne peut pas être lue. Exemple : `filter[order_date]=hier`, alors que `order_date` est une date.
 
-Toutes les réponses de cette page viennent du code de la page [Filtres](/fr/filters#la-declaration-de-cette-page), avec le gestionnaire d'erreurs de [Démarrer](/fr/start-jpa#_6-repondre-quand-l-url-est-refusee).
+Les exemples viennent de la déclaration de la page [Filtres](/fr/filters#la-declaration-de-cette-page). Dans cette déclaration, `status` est une énumération (`NEW`, `SHIPPED`, `CANCELLED`), `order_date` et `shipped_date` sont des dates, `freight` est un nombre décimal et `city` est un texte.
 
-## Le format de la réponse
+## La réponse que le client reçoit
 
-La bibliothèque lève une `UrlQueryException`. Elle porte deux informations : `status()`, le code HTTP à renvoyer (400 ou 422), et `parameter()`, le paramètre en faute. Le gestionnaire de [Démarrer](/fr/start-jpa#_6-repondre-quand-l-url-est-refusee) en fait une réponse au format `ProblemDetail` de Spring. Par exemple, pour `filter[debtor]=57` :
+Dans ton gestionnaire, `status()` donne le code HTTP (400 ou 422) et `parameter()` donne le paramètre refusé. Le gestionnaire de [Démarrer](/fr/start-jpa#_6-repondre-quand-l-url-est-refusee) renvoie une réponse au format `ProblemDetail` de Spring. Pour `filter[debtor]=57` :
 
 ```json
 {"detail":"undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street","instance":"/orders","status":400,"title":"Bad Request","parameter":"filter[debtor]"}
 ```
 
-L'exception a deux formes, que tu peux traiter à part si tu veux : `UnknownParameterException` pour un 400, `InvalidFilterValueException` pour un 422.
+Un 400 est une `UnknownParameterException`, un 422 une `InvalidFilterValueException`. Tu peux les traiter à part.
 
-## 400 : ce qui n'est pas permis
+## 400 : ce que la déclaration ne contient pas
 
-Le message d'un 400 donne la liste de ce qui est permis, triée. Ce sont les noms de l'URL, jamais les champs de l'entité. Si ton gestionnaire met le message dans la réponse, comme celui de l'exemple, le client voit cette liste.
+Le message d'un 400 donne ce qui est permis, trié, avec les noms que le client écrit dans l'URL (jamais les champs de l'entité). Il écrit `allowed: none` quand la déclaration n'a rien de cette sorte.
 
-| L'URL | Le message |
+**Un nom que la déclaration n'a pas.** La déclaration est la liste de ce que le client a le droit de demander : tout autre nom est refusé.
+
+| Le client écrit | Le message |
 |---|---|
-| un filtre inconnu : `filter[debtor]=57` | `undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street` |
-| une comparaison que le type refuse : `filter[status][gt]=NEW` | `undeclared parameter: filter[status][gt]; allowed: eq, in, ne, null` |
-| une comparaison retirée par `operators` : `filter[freight][lt]=30` | `undeclared parameter: filter[freight][lt]; allowed: eq, gt` |
-| un tri inconnu : `sort=nope` | `undeclared parameter: sort=nope; allowed: order_date` |
-| une relation ou un calcul inconnu : `include=nope` | `undeclared parameter: include=nope; allowed: customer` |
+| `filter[debtor]=57` | `undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, freight_over, order_date, search, shipped_date, status, street` |
+| `sort=nope` | `undeclared parameter: sort=nope; allowed: order_date` |
+| `include=nope` | `undeclared parameter: include=nope; allowed: customer` |
+| `fields=garbage` | `undeclared parameter: fields=garbage; allowed: freight, id, order_date, shipped_date, status` |
 
-Une colonne inconnue est aussi un 400, quand `urlQuery()` déclare `selectables`. Avec le code de la page [Colonnes](/fr/columns), `fields=garbage` répond `undeclared parameter: fields=garbage; allowed: freight, id, order_date, shipped_date, status`. Sans `selectables`, comme dans le code de la page Filtres, la bibliothèque laisse `fields` de côté.
+Avec `sort=order_date,nope`, l'URL entière est refusée : le message nomme `nope`. `fields` n'est refusé que si `declaration()` déclare `selectables` (page [Colonnes](/fr/columns)). Sans `selectables`, `fields` n'a aucun effet : il n'est pas refusé.
 
-Un nom mal écrit avec des crochets est aussi un 400, au lieu d'être ignoré : `filter[customer`, `filter[]`, `filter[customer][eq][extra]`, `sort[]`, `include[]`, `fields[customer][x]`. Les tests de la bibliothèque vérifient chacun de ces cas.
+**Une comparaison que le champ n'accepte pas.** Le type du champ, `operators` ou `compare` limite les comparaisons permises.
 
-Les filtres, tris et relations inconnus peuvent être ignorés au lieu d'être refusés : voir [Paramètres inconnus](/fr/ignore-unknown). Une colonne inconnue est toujours refusée.
+| Le client écrit | Pourquoi | Le message |
+|---|---|---|
+| `filter[status][gt]=NEW` | une énumération n'a pas de « plus grand que » | `undeclared parameter: filter[status][gt]; allowed: eq, in, ne, null` |
+| `filter[freight][lt]=30` | `operators(GREATER_THAN)` a retiré `[lt]` | `undeclared parameter: filter[freight][lt]; allowed: eq, gt` |
+| `filter[freight_over][gt]=30` | `compare(GREATER_THAN)` fixe la comparaison : le client n'écrit pas de crochets | `undeclared parameter: filter[freight_over][gt]; allowed: none` |
 
-## 422 : une valeur qui ne se lit pas
+**Un filtre à travers une relation multiple.** Un filtre qui traverse une relation multiple demande un mot après le nom : `[some]`, `[none]` ou `[every]` (page [Relations](/fr/relations#filtrer-a-travers-une-relation-multiple)). Avec `bind("product", "details.product.name")` :
 
-Le paramètre en faute d'un 422 s'écrit `filter.nom`, par exemple `filter.order_date`.
+| Le client écrit | Pourquoi | Le message |
+|---|---|---|
+| `filter[product]=Chai` | le mot manque | `undeclared parameter: filter[product]; allowed: every, none, some` |
+| `filter[product][any]=Chai` | ce mot n'existe pas | `undeclared parameter: filter[product][any]; allowed: every, none, some` |
+| `filter[status][some]=NEW` | `status` ne traverse aucune relation multiple | `undeclared parameter: filter[status][some]; allowed: none` |
 
-| L'URL | Le message |
-|---|---|
-| une date mal écrite : `filter[order_date]=2026-7-1` | `unreadable value: 2026-7-1` |
-| une date qui n'existe pas : `filter[order_date]=2026-02-30` | `unreadable value: 2026-02-30` |
-| un nombre illisible : `filter[freight][gt]=abc` | `unreadable value: abc` |
-| un nombre qui n'est pas fini : `filter[freight]=NaN` | `unreadable value: NaN` |
-| `[between]` sans exactement deux valeurs : `filter[order_date][between]=2026-02-01` | `expected two values: from,to` |
-| `[null]` avec autre chose qu'un booléen : `filter[shipped_date][null]=maybe` | `unreadable value: maybe` |
-| une comparaison à une valeur, répétée : `filter[freight][gt]=30&filter[freight][gt]=40` | `expected one value` |
-| seulement des séparateurs : `filter[city]=,` | `no value between the separators` |
-| une valeur inconnue d'une énumération : `filter[status]=LOST` | `unreadable value: LOST` |
+**Un crochet mal écrit.** `filter[customer`, `filter[]`, `filter[customer][eq][extra]`, `sort[]`, `include[]` et `fields[customer][x]` ne désignent aucun nom permis. Ils sont refusés. Sinon la réponse ne serait pas filtrée, et le client croirait qu'elle l'est.
 
-Une valeur qui contient le caractère nul est aussi un 422 : la base de données la refuserait. Les tests de la bibliothèque le vérifient.
+Les filtres, tris et relations inconnus peuvent être ignorés au lieu d'être refusés : voir [Paramètres inconnus](/fr/ignore-unknown). Une colonne inconnue de `fields` est toujours refusée.
 
-Une [règle métier](#une-regle-metier-sur-une-valeur) dans un filtre à toi donne aussi un 422.
+## 422 : une valeur refusée
 
-## Les dates et les heures
+Le paramètre d'un 422 s'écrit `filter.nom`, par exemple `filter.order_date`. Le message dit pourquoi.
 
-Les dates et les heures s'écrivent au format ISO 8601 :
+**La valeur n'a pas la forme du type du champ.** Le client écrit du texte dans l'URL. Ce texte doit avoir la forme du type du champ, sinon il est refusé :
 
-- une date : `2026-07-01` ;
-- une date et une heure sans fuseau : `2026-07-01T10:00:00` ;
-- un instant, avec son `Z` ou son décalage : `2026-07-01T10:00:00Z` ou `2026-07-01T10:00:00+01:00`.
+| Le client écrit | Le type du champ | Le message |
+|---|---|---|
+| `filter[order_date]=2026-7-1` | date : seul `2026-07-01` est lu | `unreadable value: 2026-7-1` |
+| `filter[order_date]=2026-02-30` | date : ce jour n'existe pas | `unreadable value: 2026-02-30` |
+| `filter[order_date]=2026-07-01T10:00:00` | date : une heure en plus est refusée | `unreadable value: 2026-07-01T10:00:00` |
+| `filter[freight][gt]=abc` | nombre | `unreadable value: abc` |
+| `filter[status]=new` | énumération : le nom exact de la constante, majuscules comprises | `unreadable value: new` |
+| `filter[status]=LOST` | énumération : `LOST` n'est pas une constante | `unreadable value: LOST` |
+| `filter[shipped_date][null]=maybe` | `[null]` lit un booléen : `true`, `1`, `yes`, `on`, ou `false`, `0`, `no`, `off` | `unreadable value: maybe` |
 
-`2026-7-1`, `01/07/2026` et `2026-02-30` donnent un 422.
+Pour un `Double` ou un `Float`, `NaN` et l'infini sont aussi refusés. Les dates et les heures se lisent selon le type du champ, au format ISO 8601 : `LocalDate` `2026-07-01`, `LocalTime` `10:00:00`, `LocalDateTime` `2026-07-01T10:00:00` (sans fuseau), `Instant` `2026-07-01T10:00:00Z`, `OffsetDateTime` et `ZonedDateTime` avec leur décalage, par exemple `2026-07-01T10:00:00+01:00`.
 
-## Une règle métier sur une valeur
+**Le nombre de valeurs ne convient pas à la comparaison.**
 
-Une règle comme « une période de 31 jours au plus » ne dépend pas du type du champ. Tu l'écris dans un filtre à toi, avec `.validate(…)` ou en levant une `IllegalArgumentException`. Le client reçoit un 422 avec ton message. Voir [Écrire ton propre filtre](/fr/custom-filters#valider-toi-meme-validate).
+| Le client écrit | Pourquoi | Le message |
+|---|---|---|
+| `filter[order_date][between]=2026-02-01` | `[between]` demande deux valeurs | `expected two values: from,to` |
+| `filter[order_date][between]=2026-03-31,2026-02-01` | la plus petite borne vient en premier | `expected from before to: 2026-03-31,2026-02-01` |
+| `filter[freight][gt]=30&filter[freight][gt]=40` | `[gt]` compare à une seule valeur | `expected one value` |
+| `filter[city]=,` | il ne reste aucune valeur entre les séparateurs | `no value between the separators` |
 
-## Les paramètres que la bibliothèque ne lit pas
+**Un caractère nul dans la valeur.** `filter[city]=a%00b` est refusé avec `a value cannot contain the NUL character`.
 
-La bibliothèque lit seulement `filter[…]`, `sort`, `include`, `fields` et `fields[…]`. Les autres paramètres ne la regardent pas, et elle ne les refuse pas :
+**Une règle à toi.** Une règle comme « une période de 31 jours au plus » ne dépend pas du type du champ. Tu l'écris dans un filtre à toi, avec `.validate(…)` ou en levant une `IllegalArgumentException` : le client reçoit un 422 avec ton message. Voir [Écrire ton propre filtre](/fr/custom-filters#valider-toi-meme-validate). Une valeur refusée par un filtre Hibernate (`hibernateFilter`) donne aussi un 422.
 
-- `page` et `size` sont lus par Spring Data avec JPA ; avec jOOQ, ton code les lit ;
-- un paramètre de ton application, comme `foo=bar`, est laissé à ton contrôleur ;
-- `filter=France`, sans crochets, n'est pas un filtre de la bibliothèque : il est laissé de côté, et la réponse n'est pas filtrée.
+## Ce qui n'est pas refusé
+
+Seuls `filter[…]`, `sort`, `include`, `fields` et `fields[…]` sont vérifiés. Le reste n'est pas refusé :
+
+- les autres paramètres : `page` et `size` sont lus par Spring Data avec JPA, ton code les lit avec jOOQ ; `foo=bar` reste à ton contrôleur ;
+- `filter=France`, sans crochets : ce n'est pas un filtre, et la réponse n'est pas filtrée ;
+- une valeur vide, `filter[status]=` : elle ne filtre rien ;
+- `sort=` vide.
 
 ## Une faute dans ton code
 
-Une faute dans `urlQuery()` elle-même, comme deux filtres avec le même nom, n'est ni un 400 ni un 422 : l'application refuse de démarrer. Voir [Ce qui est vérifié au démarrage](/fr/declare#ce-qui-est-verifie-au-demarrage).
+Une faute dans `declaration()` elle-même, comme deux filtres avec le même nom, n'est ni un 400 ni un 422 : l'application refuse de démarrer. Voir [Ce qui est vérifié au démarrage](/fr/declare#ce-qui-est-verifie-au-demarrage).

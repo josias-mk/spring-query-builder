@@ -19,7 +19,7 @@ L'API répond, pour la partie `content` :
 
 Sans `include=customer`, le champ `customer` vaut `null`.
 
-Cette page explique ce que le client écrit et ce qu'il reçoit : c'est pareil avec JPA et avec jOOQ. Le code complet de la déclaration et ce qui est propre à ton outil sont dans [Relations avec JPA](/fr/relations-jpa) et [Relations avec jOOQ](/fr/relations-jooq).
+Ce que le client écrit et ce qu'il reçoit est pareil avec JPA et avec jOOQ. Le code de la déclaration est dans [Relations avec JPA](/fr/relations-jpa) et [Relations avec jOOQ](/fr/relations-jooq).
 
 ## Charger une relation : `bind`
 
@@ -71,13 +71,13 @@ Un filtre peut comparer un champ d'une relation multiple : `bind("product", "det
 
 Le mot est obligatoire : `filter[product]=Chai` répond par une erreur 400 avec le message `undeclared parameter: filter[product]; allowed: every, none, some`. Sur un champ qui ne traverse pas de relation multiple, ces mots sont refusés par une erreur 400.
 
-Le client ne choisit ce mot que sur un filtre `bind` où il choisit aussi la comparaison. Un filtre dont ton code fixe le sens garde toujours « au moins une ligne » à travers une relation multiple, et le client n'écrit aucun mot :
+Le client écrit ce mot seulement sur un filtre `bind` ordinaire, où il choisit aussi la comparaison. Quand ton code fixe le sens du filtre, le filtre garde « au moins une ligne » et le client n'écrit aucun mot. C'est le cas de :
 
 - une comparaison fixe : avec `bind("tag_like", "tags").compare(CONTAINS)`, `filter[tag_like]=SAL` rend les produits qui ont au moins une étiquette contenant « sal » : 4 et 6 ;
 - `anyMatch` et `allMatch` ;
 - un filtre à toi (`custom(…)`) qui compare un champ d'une relation multiple. S'il rend sa propre `Specification`, c'est elle qui décide.
 
-Ils se combinent avec toutes les comparaisons : `filter[product][none][contains]=Cha` rend les commandes sans Chai ni Chang : 3, 5, 8, 10 et 12. `filter[product][some][ne]=Chai` veut dire « au moins une ligne qui n'est pas Chai » : il rend aussi la commande 1, qui a une ligne Ikura. Pour « sans Chai », écris `[none]`.
+Ces mots se combinent avec toutes les comparaisons : `filter[product][none][contains]=Cha` rend les commandes sans Chai ni Chang : 3, 5, 8, 10 et 12. `filter[product][some][ne]=Chai` veut dire « au moins une ligne qui n'est pas Chai » : il rend aussi la commande 1, qui a une ligne Ikura. Pour « sans Chai », écris `[none]`.
 
 Une commande sans aucune ligne passe `[none]` et `[every]` : elle n'a aucune ligne qui contredit la comparaison. Elle ne passe jamais `[some]`.
 

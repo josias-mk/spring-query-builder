@@ -10,7 +10,7 @@ GET /orders?sort=-order_date
 
 The API returns orders 12, 11, 10, and so on down to order 1, placed on 10 January 2026.
 
-This page explains what the client writes and what it receives: it is the same with JPA and with jOOQ. The complete code of the declaration is in [Sorts with JPA](/en/sorts-jpa) and [Sorts with jOOQ](/en/sorts-jooq).
+What the client writes and what it receives is the same with JPA and with jOOQ. The complete code of the declaration is in [Sorts with JPA](/en/sorts-jpa) and [Sorts with jOOQ](/en/sorts-jooq).
 
 `bind` links the URL name to the field, as for a filter. `bind("order_date")` sorts on the `orderDate` field. `bind("company", "customer.companyName")` sorts on the company name of the customer of the order: the client writes `sort=company`.
 
@@ -36,13 +36,13 @@ Without `defaultSort` and without `sort` in the URL, the rows are sorted by thei
 
 ## Rows without a value
 
-A row without a value in the sorted field always comes last, whether the sort is ascending or descending. Order 6 has no freight: it is last with `sort=freight` and also with `sort=-freight`. The library asks your tool for this on every sort: `nullsLast` of Spring Data with JPA, `nullsLast()` of jOOQ with jOOQ. The tests of the library check it on PostgreSQL and on MySQL.
+A row without a value in the sorted field always comes last, whether the sort is ascending or descending. Order 6 has no freight: it is last with `sort=freight` and also with `sort=-freight`. For every sort, the request is made to your tool: `nullsLast` of Spring Data with JPA, `nullsLast()` of jOOQ with jOOQ. Tests check it on PostgreSQL and on MySQL.
 
 ## Two rows with the same value
 
 When two rows have the same value in the sorted field, the database does not guarantee their order. From one page to the next, a row could be shown twice while another would never be shown.
 
-The library prevents it: it adds the primary key at the end of every sort (with JPA, the field marked `@Id` or `@EmbeddedId`; with jOOQ, the primary key of the table), unless the sort already contains it. `sort=company` becomes `order by company, id`.
+To avoid it, the primary key is added at the end of every sort (with JPA, the field marked `@Id` or `@EmbeddedId`; with jOOQ, the primary key of the table), unless the sort already contains it. `sort=company` becomes `order by company, id`.
 
 A real example on Northwind, with PostgreSQL. "100% Fruit_Market" has three orders: 7, 8 and 9. The client reads them two by two, sorted by company:
 
@@ -57,7 +57,7 @@ Each order is on one page only.
 
 A sort may go through a relation to a single entity. `bind("company", "customer.companyName")` goes through the customer of the order.
 
-A sort cannot go through a to-many relation. An order has several lines: `bind("quantity", "details.quantity")` has no meaning, because there are several quantities per order. It is an [error in `urlQuery()`](/en/filters#an-error-in-urlquery), with the message `a sort cannot go through a list`.
+A sort cannot go through a to-many relation. An order has several lines: `bind("quantity", "details.quantity")` has no meaning, because there are several quantities per order. It is an [error in `declaration()`](/en/filters#an-error-in-declaration), with the message `a sort cannot go through a list`.
 
 ## Your own sort: `custom`
 
@@ -65,4 +65,4 @@ When the order does not come from a single field, you write it yourself with `cu
 
 A sort of yours takes its place in the URL like the others: `sort=name_length,company_name` sorts first by length, then by name. The code of the sort depends on your tool: see [Sorts with JPA](/en/sorts-jpa#your-own-sort-custom) and [Sorts with jOOQ](/en/sorts-jooq#your-own-sort-custom).
 
-Two sorts with the same name are an [error in `urlQuery()`](/en/filters#an-error-in-urlquery), with the message `sort declared twice: name_length`.
+Two sorts with the same name are an [error in `declaration()`](/en/filters#an-error-in-declaration), with the message `sort declared twice: name_length`.

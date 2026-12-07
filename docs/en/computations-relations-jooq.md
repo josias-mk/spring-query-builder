@@ -1,6 +1,6 @@
 # Computations of a relation with jOOQ
 
-This page completes [Computations of a relation](/en/computations-relations) with what is specific to jOOQ: the code, and the fact that the orders need no second query.
+What the client writes is explained in [Computations of a relation](/en/computations-relations).
 
 ## The code of this page
 
@@ -9,19 +9,19 @@ The relation is declared with `bind`, then its computations with the second form
 ```java
 package com.example.northwind.customer;
 
-import static io.github.mkjosias.querybuilder.UrlQuery.bind;
-import static io.github.mkjosias.querybuilder.jooq.Jooq.includable;
+import static io.github.josiasmk.querybuilder.QueryDeclaration.bind;
+import static io.github.josiasmk.querybuilder.jooq.Jooq.includable;
 
-import io.github.mkjosias.querybuilder.UrlQuery;
-import io.github.mkjosias.querybuilder.UrlQueryDeclaration;
-import io.github.mkjosias.querybuilder.jooq.Jooq;
+import io.github.josiasmk.querybuilder.QueryDeclaration;
+import io.github.josiasmk.querybuilder.jooq.Query;
+import io.github.josiasmk.querybuilder.jooq.Jooq;
 import org.jooq.Record;
 import org.jooq.Table;
 
 class CustomerComputations {
 
-    static UrlQueryDeclaration<Record> customers(Table<Record> customers) {
-        return UrlQuery.of(Jooq.model(customers))
+    static QueryDeclaration<Record, Query<Record>> customers(Table<Record> customers) {
+        return QueryDeclaration.of(Jooq.model(customers))
                 // allows sort=company_name, because the example URL writes it
                 .sortables(bind("company_name"))
                 // allows include=orders
@@ -39,8 +39,8 @@ class CustomerComputations {
 
 ## A single query
 
-With JPA, the orders are read in a second query. With jOOQ, `Translator.of(query).columns()` already returns an `orders` column: its rows are the orders of the customer, with the requested computation in each. You read this column in the row of the customer, with `row.get("orders", Result.class)`, without a second call to the database.
+With jOOQ, `query.selects()` already returns an `orders` column: its rows are the orders of the customer, with the requested computation in each. You read this column in the row of the customer, with `row.get("orders", Result.class)`, without a second call to the database.
 
-## What is refused in `urlQuery()`
+## What is refused in `declaration()`
 
 The same mistakes are refused: computations under a relation that `includables` does not declare, and something other than a computation under a relation.
