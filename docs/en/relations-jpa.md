@@ -99,7 +99,7 @@ class OrderService {
 
 The relation is loaded in the same SQL query as the orders. There is no extra SQL query per order.
 
-A to-many relation links an order to several elements: `details` are the lines of an order. It is not joined to the query of the page. If it were, the database would read the lines of every order before cutting the page. `findAll` therefore returns the page of orders first. Right after, the library reads the `details` of these orders, in a single query. For `GET /orders?include=details`, a page of 5 orders costs one more query than without `include`, whatever the page size. A second to-many relation adds one more query. One more level (`include=details_product`: the product of each line) adds none. No Hibernate setting is needed.
+A to-many relation links an order to several elements: `details` are the lines of an order. It is not joined to the query of the page. If it were, the database would read the lines of every order before cutting the page. `findAll` therefore returns the page of orders first. Right after, the library reads the `details` of these orders, in a single query. Without `include`, a page of orders runs 2 queries: the page, then the total count. For `GET /orders?include=details`, a page of 5 orders runs 3: the query of the `details` is added. If the page returns more than 500 orders, the `details` are read in batches of 500 orders: one more query per batch. A second to-many relation adds one more query. One more level (`include=details_product`: the product of each line) adds none. No Hibernate setting is needed.
 
 
 ## Part of a to-many relation: `@SQLRestriction`

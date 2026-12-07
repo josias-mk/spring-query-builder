@@ -6,7 +6,7 @@ You write and run the query. The library reads the URL and gives you the pieces 
 
 The `query` parameter of your controller is the `Query` of the module of your tool, JPA or jOOQ. It gives you the pieces:
 
-- **the condition**: `query.specification()` with JPA, `query.filters()` with jOOQ. It holds the filters of the URL. With JPA, `query.specification()` is a Spring Data `Specification`. Besides the condition, it sets the order of `sort` and joins the relations that point to a single entity (an order has a single customer), requested by `include`. It does not join the to-many relations such as `details`: the library loads them right after the page ([Relations with JPA](/en/relations-jpa)). With jOOQ, it is a jOOQ `Condition`;
+- **the condition**: `query.specification()` with JPA, `query.filters()` with jOOQ. It holds the filters of the URL. With JPA, `query.specification()` is a Spring Data `Specification`. Besides the condition, `query.specification()` adds to the SQL query the `ORDER BY` of the `sort` parameter and a `JOIN` for each relation that points to a single entity (an order has a single customer), requested by `include`. It does not join the to-many relations such as `details`: the library loads them right after the page ([Relations with JPA](/en/relations-jpa)). With jOOQ, it is a jOOQ `Condition`;
 - **the order**: with JPA, it is already in the `Specification`; for a Criteria query of your own, `query.orders(root, cb)` gives it. With jOOQ, `query.orders()` returns the sort fields of `sort`. In both cases the primary key follows, so that a row never appears on two pages;
 - **the columns**: `query.selects()` with jOOQ. With JPA, `query.selects(root)` serves the column queries (see [Columns with JPA](/en/columns-jpa)).
 

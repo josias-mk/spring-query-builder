@@ -155,7 +155,7 @@ class OrderService {
 }
 ```
 
-- Le service appelle `orders.findAll(query.specification(), page)`. `orders` est le dépôt des commandes. `query.specification()` est la `Specification` de Spring Data qui contient ce que la bibliothèque a lu dans l'URL : la condition (`filter[country]=France` : les commandes dont le client est en France), le tri (`sort=-order_date` : la commande la plus récente en premier) et les relations demandées (`include=customer`). `findAll` rend la page de commandes qui correspond.
+- Le service appelle `orders.findAll(query.specification(), page)`. `orders` est le dépôt des commandes. `query.specification()` est la `Specification` de Spring Data. Elle ajoute à la requête SQL de `findAll` ce que la bibliothèque a lu dans l'URL : la condition (`filter[country]=France` : les commandes dont le client est en France), le `ORDER BY` du tri (`sort=-order_date` : la commande la plus récente en premier) et le `JOIN` du client demandé (`include=customer`). `findAll` rend la page de commandes qui correspond.
 - Spring Data remplit aussi `pageable` avec le paramètre `sort` de l'URL, sans le contrôler. Pour `GET /orders?sort=-order_date`, `pageable` demande un tri sur un champ nommé `-order_date`, qui n'existe pas dans `Order` : `findAll` échoue. `PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())` crée une page avec seulement le numéro et la taille. Le tri vient de `query.specification()`, que la bibliothèque a lu et contrôlé avec la déclaration.
 - `orders.findAll(…)` est la méthode de Spring Data. Elle écrit la requête SQL avec la condition, l'ordre et la page, et l'exécute.
 

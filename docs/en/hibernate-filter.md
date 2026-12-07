@@ -1,7 +1,7 @@
 # Turn on a Hibernate filter: `hibernateFilter`
 
 ::: info JPA only
-`@Filter` is a Hibernate annotation: the JPA module offers it, the jOOQ module has no equivalent.
+`@Filter` is a Hibernate annotation that puts a filter on an entity. With the JPA module, `hibernateFilter` lets the client turn it on from the URL. The jOOQ module has no equivalent, because jOOQ does not use Hibernate.
 :::
 
 Hibernate lets you write a filter directly on the entity, with `@Filter`. This filter is off by default. `hibernateFilter` lets the client turn it on from the URL, with its value. You write neither a condition nor a conversion: both are already on the entity.
