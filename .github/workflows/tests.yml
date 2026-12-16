@@ -16,3 +16,5 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew test :query-builder-jpa:testMysql :query-builder-jooq:testMysql -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/
