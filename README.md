@@ -17,7 +17,7 @@ Documentation: [English](https://josias-mk.github.io/spring-query-builder/en/) Â
 
 ## Status
 
-Version 0.2.0 is on Maven Central (`io.github.josias-mk`). Built and tested with Spring Boot 4.1 (Spring Data 2026.0, Hibernate 7), on Java 17 or later; the jOOQ module (jOOQ 3.21) needs Java 21 or later.
+Version 0.2.1 is on Maven Central (`io.github.josias-mk`). Built and tested with Spring Boot 4.1 (Spring Data 2026.0, Hibernate 7), on Java 17 or later; the jOOQ module (jOOQ 3.21) needs Java 21 or later.
 
 ## Build
 

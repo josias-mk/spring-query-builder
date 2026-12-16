@@ -14,7 +14,7 @@ With Gradle:
 
 ```kotlin
 dependencies {
-    implementation("io.github.josias-mk:query-builder-openapi:0.2.0")
+    implementation("io.github.josias-mk:query-builder-openapi:0.2.1")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.1.1")
 }
 ```
@@ -25,7 +25,7 @@ With Maven:
 <dependency>
     <groupId>io.github.josias-mk</groupId>
     <artifactId>query-builder-openapi</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
 </dependency>
 <dependency>
     <groupId>org.springdoc</groupId>
