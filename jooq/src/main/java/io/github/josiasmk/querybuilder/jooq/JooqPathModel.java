@@ -48,6 +48,11 @@ public final class JooqPathModel<R extends Record> implements TypedPathModel<R, 
     }
 
     @Override
+    public String declarationName() {
+        return table.getName();
+    }
+
+    @Override
     public ResolvedPath resolve(String dotPath) {
         List<Segment> segments = new ArrayList<>();
         List<String> names = new ArrayList<>();

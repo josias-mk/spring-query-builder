@@ -16,6 +16,10 @@ public interface PathModel {
 
     Class<?> type();
 
+    default String declarationName() {
+        return "";
+    }
+
     ResolvedPath resolve(String dotPath);
 
     PathModel at(ResolvedPath relation);

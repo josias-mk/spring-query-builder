@@ -2,14 +2,18 @@ package io.github.josiasmk.querybuilder.web;
 
 import io.github.josiasmk.querybuilder.QueryDeclaration;
 import io.github.josiasmk.querybuilder.Declaration;
+import io.github.josiasmk.querybuilder.DeclarationValidator;
 import io.github.josiasmk.querybuilder.BaseQuery;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
@@ -29,12 +33,14 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 public final class QueryDeclarations implements ApplicationContextAware, SmartInitializingSingleton {
 
-    private static final boolean JPA_PRESENT = ClassUtils.isPresent(
-                    "io.github.josiasmk.querybuilder.jpa.Jpa", QueryDeclarations.class.getClassLoader())
-            && ClassUtils.isPresent("jakarta.persistence.EntityManagerFactory", QueryDeclarations.class.getClassLoader());
+    private static final List<DeclarationValidator> VALIDATORS =
+            ServiceLoader.load(DeclarationValidator.class, QueryDeclarations.class.getClassLoader()).stream()
+                    .map(ServiceLoader.Provider::get).toList();
 
     private ApplicationContext context;
     private Map<Key, QueryDeclaration<?, ?>> declarations = Map.of();
+    private Set<Key> namedByTheirSource = Set.of();
+    private Set<Class<?>> repositoryTypes = Set.of();
 
     @Override
     public void setApplicationContext(ApplicationContext context) throws BeansException {
@@ -43,7 +49,7 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
 
     @Override
     public void afterSingletonsInstantiated() {
-        Map<Key, Found> found = new LinkedHashMap<>();
+        List<Map.Entry<Key, Found>> found = new ArrayList<>();
         for (String name : context.getBeanNamesForType(Object.class, false, false)) {
             Class<?> type = context.getType(name, false);
             if (type == null) {
@@ -60,8 +66,27 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
         }
         addRepositoryDefaults(found);
         Map<Key, QueryDeclaration<?, ?>> built = new HashMap<>();
-        found.forEach((key, declaration) -> built.put(key, declaration.build(context)));
+        Map<Key, String> origins = new HashMap<>();
+        Set<Key> implicit = new HashSet<>();
+        found.forEach(entry -> {
+            Key key = entry.getKey();
+            Found declaration = entry.getValue();
+            QueryDeclaration<?, ?> value = declaration.build(context);
+            String name = key.name().isEmpty() ? value.paths().declarationName() : key.name();
+            Key effective = new Key(key.entity(), name);
+            String other = origins.putIfAbsent(effective, declaration.origin());
+            if (other != null) {
+                throw new IllegalStateException("two declarations "
+                        + (name.isEmpty() ? "without name" : "named '" + name + "'")
+                        + " for " + key.entity().getName() + ": " + other + " and " + declaration.origin());
+            }
+            if (key.name().isEmpty() && !name.isEmpty()) {
+                implicit.add(effective);
+            }
+            built.put(effective, value);
+        });
         declarations = Map.copyOf(built);
+        namedByTheirSource = Set.copyOf(implicit);
         checkEndpoints();
     }
 
@@ -89,7 +114,7 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
     public QueryDeclaration<?, ?> find(MethodParameter parameter) {
         Class<?> entity = ResolvableType.forMethodParameter(parameter).getGeneric(0).resolve();
         if (entity == null) {
-            throw new IllegalStateException("the entity type of " + parameter + " cannot be resolved");
+            throw new IllegalStateException("the type read by " + parameter + " cannot be resolved");
         }
         Declaration choice = parameter.getParameterAnnotation(Declaration.class);
         return find(entity, choice == null ? "" : choice.value());
@@ -97,34 +122,47 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
 
     QueryDeclaration<?, ?> find(Class<?> entity, String name) {
         QueryDeclaration<?, ?> declaration = declarations.get(new Key(entity, name));
+        if (declaration == null && name.isEmpty()) {
+            List<Key> sameType = namedByTheirSource.stream().filter(key -> key.entity().equals(entity)).toList();
+            if (sameType.size() == 1) {
+                declaration = declarations.get(sameType.get(0));
+            } else if (sameType.size() > 1) {
+                throw new IllegalStateException("several declarations for " + entity.getName() + ": "
+                        + sameType.stream().map(Key::name).sorted().toList()
+                        + "; say which one this parameter reads with @Declaration(\"name\")");
+            }
+        }
         if (declaration == null) {
             throw new IllegalStateException("no declaration named '" + name + "' for " + entity.getName()
                     + ": add a method annotated @Declaration(\"" + name + "\") returning a QueryDeclaration<"
                     + entity.getSimpleName() + "> to any bean"
-                    + (name.isEmpty() ? ", or a declaration() method to the repository of " + entity.getSimpleName() : ""));
+                    + (name.isEmpty() && repositoryTypes.contains(entity)
+                            ? ", or a declaration() method to the repository of " + entity.getSimpleName() : ""));
         }
         return declaration;
     }
 
-    private void add(Map<Key, Found> found, String name, Class<?> owner, Method method, String beanName) {
+    private void add(List<Map.Entry<Key, Found>> found, String name, Class<?> owner, Method method, String beanName) {
         String origin = owner.getName() + "." + method.getName() + "()";
         if (method.getParameterCount() != 0 || !QueryDeclaration.class.equals(method.getReturnType())) {
             throw new IllegalStateException("@Declaration " + origin + " must take no argument and return a QueryDeclaration");
         }
         Class<?> entity = ResolvableType.forMethodReturnType(method, owner).getGeneric(0).resolve();
         if (entity == null) {
-            throw new IllegalStateException("the entity of " + origin + " cannot be resolved: return a QueryDeclaration of an entity");
+            throw new IllegalStateException("the type of " + origin + " cannot be resolved: return a QueryDeclaration<Type, Query<Type>>");
         }
         ReflectionUtils.makeAccessible(method);
         register(found, new Key(entity, name), new Found(origin, () -> ReflectionUtils.invokeMethod(method, context.getBean(beanName))));
     }
 
-    private void addRepositoryDefaults(Map<Key, Found> found) {
+    private void addRepositoryDefaults(List<Map.Entry<Key, Found>> found) {
         Map<Class<?>, Map<String, Method>> byEntity = new LinkedHashMap<>();
+        Set<Class<?>> domainTypes = new HashSet<>();
         for (String factoryName : BeanFactoryUtils.beanNamesForTypeIncludingAncestors(context, RepositoryFactoryInformation.class, false, false)) {
             String name = BeanFactoryUtils.transformedBeanName(factoryName);
             RepositoryFactoryInformation<?, ?> information =
                     context.getBean(BeanFactory.FACTORY_BEAN_PREFIX + name, RepositoryFactoryInformation.class);
+            domainTypes.add(ClassUtils.getUserClass(information.getRepositoryInformation().getDomainType()));
             Method method = ReflectionUtils.findMethod(information.getRepositoryInformation().getRepositoryInterface(), "declaration");
             if (method != null && method.getParameterCount() == 0 && QueryDeclaration.class.equals(method.getReturnType())
                     && !AnnotatedElementUtils.hasAnnotation(method, Declaration.class)) {
@@ -132,6 +170,7 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
                 byEntity.computeIfAbsent(entity, ignored -> new LinkedHashMap<>()).put(name, method);
             }
         }
+        repositoryTypes = Set.copyOf(domainTypes);
         byEntity.forEach((entity, methods) -> {
             List<String> names = new ArrayList<>(methods.keySet());
             String chosen = names.size() == 1 ? names.get(0) : primary(names);
@@ -154,13 +193,8 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
         return primaries.size() == 1 ? primaries.get(0) : null;
     }
 
-    private static void register(Map<Key, Found> found, Key key, Found declaration) {
-        Found other = found.putIfAbsent(key, declaration);
-        if (other != null) {
-            throw new IllegalStateException("two declarations "
-                    + (key.name().isEmpty() ? "without name" : "named '" + key.name() + "'")
-                    + " for " + key.entity().getName() + ": " + other.origin() + " and " + declaration.origin());
-        }
+    private static void register(List<Map.Entry<Key, Found>> found, Key key, Found declaration) {
+        found.add(Map.entry(key, declaration));
     }
 
     private record Key(Class<?> entity, String name) {}
@@ -170,7 +204,11 @@ public final class QueryDeclarations implements ApplicationContextAware, SmartIn
         QueryDeclaration<?, ?> build(ApplicationContext context) {
             try {
                 QueryDeclaration<?, ?> built = (QueryDeclaration<?, ?>) declaration.get();
-                return JPA_PRESENT ? JpaValidation.validate(built, context) : built;
+                QueryDeclaration<?, ?> validated = built;
+                for (DeclarationValidator validator : VALIDATORS) {
+                    validated = validator.validate(validated, context);
+                }
+                return validated;
             } catch (RuntimeException e) {
                 throw new IllegalStateException(origin + ": " + e.getMessage(), e);
             }

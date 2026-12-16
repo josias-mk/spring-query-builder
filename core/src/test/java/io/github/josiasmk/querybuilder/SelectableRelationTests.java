@@ -246,7 +246,7 @@ class SelectableRelationTests {
                         .selectables("customer", bind("city", "address.city"))
                         .build())
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be an attribute of the entity itself: city");
+                .hasMessage("a selectable field must be a column, not a path through a relation or an object: city");
     }
 
     @Test

@@ -18,6 +18,23 @@ class RelationFilterTests extends IntegrationTestBase {
     }
 
     @Test
+    void anEmbeddedValueOfTheRelationAddsNoJoinOfItsOwn() {
+        assertThat(orderIds("filter[country]", "France")).containsExactlyInAnyOrder(3, 4, 7, 8, 9, 12);
+
+        String sql = Database.sql().get(0).toLowerCase();
+        assertThat(sql.split(" join ", -1)).hasSize(2);
+        assertThat(sql).contains("join customers").doesNotContain("address");
+    }
+
+    @Test
+    void anEmbeddedValueOfTheRootAddsNoJoin() {
+        assertThat(customerIds("filter[country]", "France", "filter[city]", "Lyon")).containsExactly("FRUIT");
+
+        String sql = Database.sql().get(0).toLowerCase();
+        assertThat(sql).doesNotContain(" join ").doesNotContain("address");
+    }
+
+    @Test
     void filtersOnARelationWhoseRowsMayBeMissing() {
         assertThat(orderIds("filter[employee]", "Suyama")).containsExactlyInAnyOrder(1, 3, 12);
         assertThat(orderIds("filter[employee]", "King")).containsExactlyInAnyOrder(2, 5, 9);

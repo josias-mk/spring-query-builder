@@ -27,6 +27,8 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         bind("freight").operators(GREATER_THAN),
                         bind("country", "customer.address.country"),
                         bind("city", "customer.address.city"),
+                        bind("product", "details.product.name"),
+                        bind("quantity", "details.quantity"),
                         bind("customer", "customer.id").separator(";"),
                         anyMatch("search", contains("customer.companyName"), contains("employee.lastName")),
                         custom("place", new PlaceFilter()),
@@ -44,6 +46,7 @@ interface OrderRepository extends JpaRepository<Order, Integer>, JpaSpecificatio
                         bind("status"))
                 .includables(
                         bind("customer"),
+                        bind("employee"),
                         bind("details"),
                         bind("details_product", "details.product"),
                         includable.count("details_count", "details"),

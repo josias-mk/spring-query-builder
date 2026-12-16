@@ -629,7 +629,7 @@ public final class QueryDeclaration<T, Q extends BaseQuery<T>> {
             ResolvedPath path = owner.resolve(property.resolved());
             if (path.relationBeforeLeaf()) {
                 throw new IllegalArgumentException(
-                        "a selectable field must be an attribute of the entity itself: " + property.name());
+                        "a selectable field must be a column, not a path through a relation or an object: " + property.name());
             }
             if (path.crossesAList()) {
                 throw new IllegalArgumentException("a selectable field cannot be a relation or a collection: " + property.name());

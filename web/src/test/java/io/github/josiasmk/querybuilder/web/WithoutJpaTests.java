@@ -7,15 +7,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.josiasmk.querybuilder.BaseQuery;
 import io.github.josiasmk.querybuilder.Declaration;
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class WithoutJpaTests {
+
+    private static final String JPA_SERVICE = "META-INF/services/io.github.josiasmk.querybuilder.DeclarationValidator";
 
     private static final List<String> HIDDEN = List.of(
             "io.github.josiasmk.querybuilder.jpa.", "jakarta.persistence.", "org.springframework.data.jpa.", "org.hibernate.");
@@ -38,6 +43,11 @@ class WithoutJpaTests {
                     throw new ClassNotFoundException(name);
                 }
                 return super.loadClass(name, resolve);
+            }
+
+            @Override
+            public Enumeration<URL> getResources(String name) throws IOException {
+                return name.equals(JPA_SERVICE) ? Collections.emptyEnumeration() : super.getResources(name);
             }
         }) {
             assertThatThrownBy(() -> withoutJpa.loadClass("io.github.josiasmk.querybuilder.jpa.Jpa"))

@@ -216,6 +216,6 @@ class OrderColumnsIntegrationTests extends AbstractApiIntegrationTests {
         assertThat(json.read("$.parameter", String.class)).isEqualTo("include=details_total");
         assertThat(json.read("$.detail", String.class))
                 .isEqualTo("undeclared parameter: include=details_total; allowed: customer, details, details_count, "
-                        + "details_product, quantity_total");
+                        + "details_product, employee, quantity_total");
     }
 }

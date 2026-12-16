@@ -76,7 +76,7 @@ class ValidateTests extends IntegrationTestBase {
     void aColumnOfARelationIsRefusedInFields() {
         assertThatThrownBy(() -> QueryDeclaration.of(Jpa.model(Order.class)).selectables(bind("company", "customer.companyName")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("a selectable field must be an attribute of the entity itself: company");
+                .hasMessage("a selectable field must be a column, not a path through a relation or an object: company");
     }
 
     @Test

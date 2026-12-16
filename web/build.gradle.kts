@@ -3,8 +3,6 @@ dependencies {
 
     api(project(":query-builder-core"))
     api("org.springframework:spring-webmvc")
-    compileOnly(project(":query-builder-jpa"))
-    compileOnly("jakarta.persistence:jakarta.persistence-api")
 
     testImplementation(project(":query-builder-jpa"))
     testImplementation("org.springframework:spring-test")

@@ -163,6 +163,35 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
     }
 
     @Test
+    void aFilterThroughTheLinesSaysHowManyLinesMustMatch() throws Exception {
+        assertThat(ids(answer(200, "/orders", "filter[product][some]", "Chai"))).containsExactlyInAnyOrder(1, 4, 7, 11);
+        assertThat(ids(answer(200, "/orders", "filter[product][none]", "Chai")))
+                .containsExactlyInAnyOrder(2, 3, 5, 6, 8, 9, 10, 12);
+        assertThat(ids(answer(200, "/orders", "filter[quantity][every][gt]", "5"))).containsExactlyInAnyOrder(7, 10);
+    }
+
+    @Test
+    void theShippedOrdersOfFrenchCustomersComeNewestFirstWithTheirCustomerAndLines() throws Exception {
+        DocumentContext json = answer(200, "/orders", "filter[status]", "SHIPPED", "filter[country]", "France",
+                "sort", "-order_date", "include", "customer,details");
+
+        assertThat(ids(json)).containsExactly(8, 7, 3);
+        assertThat(json.<List<String>>read("$.content[*].customer.companyName"))
+                .containsExactly("100% Fruit_Market", "100% Fruit_Market", "Bon app'");
+        assertThat(json.<List<String>>read("$.content[*].customer.city")).containsExactly("Lyon", "Lyon", "Marseille");
+        assertThat(json.<List<String>>read("$.content[*].customer.country")).containsExactly("France", "France", "France");
+        assertThat(json.<List<Integer>>read("$.content[0].details[*].quantity")).containsExactlyInAnyOrder(30, 1);
+        assertThat(json.<List<Integer>>read("$.content[1].details[*].quantity")).containsExactlyInAnyOrder(24, 8);
+        assertThat(json.<List<Integer>>read("$.content[2].details[*].quantity")).containsExactly(5);
+    }
+
+    @Test
+    void twoFiltersThroughTheLinesMustHoldOnTheSameLine() throws Exception {
+        assertThat(ids(answer(200, "/orders", "filter[quantity][some][gt]", "5", "filter[quantity][some][lt]", "10")))
+                .containsExactlyInAnyOrder(4, 5, 7);
+    }
+
+    @Test
     void aNestedRelationIsLoadedWithItsList() throws Exception {
         DocumentContext json = answer(200, "/orders", "include", "details_product", "sort", "order_date");
 
@@ -178,7 +207,7 @@ class OrderControllerIntegrationTests extends AbstractApiIntegrationTests {
         assertThat(json.read("$.parameter", String.class)).isEqualTo("filter[debtor]");
         assertThat(json.read("$.status", Integer.class)).isEqualTo(400);
         assertThat(json.read("$.detail", String.class)).isEqualTo(
-                "undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, min_freight, order_date, place, search, shipped, shipped_date, status");
+                "undeclared parameter: filter[debtor]; allowed: city, country, customer, freight, min_freight, order_date, place, product, quantity, search, shipped, shipped_date, status");
     }
 
     @Test

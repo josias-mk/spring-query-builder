@@ -125,7 +125,7 @@ public final class FilterRules {
         @Override
         public Condition<T> read(String raw, Conversion conversion) {
             if (resolved == null) {
-                throw new IllegalStateException("the rule is not bound to an entity: " + text);
+                throw new IllegalStateException("the rule is not bound to a declaration: " + text);
             }
             boolean textual = operator.equals(Operator.CONTAINS)
                     || operator.equals(Operator.STARTS_WITH)
