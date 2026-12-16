@@ -47,7 +47,7 @@ public class NorthwindApplication {}
 
 ## 3. Écrire ce que l'URL a le droit de demander
 
-Avec jOOQ, le dépôt est une classe que tu écris. Elle contient la déclaration, dans la méthode `declaration()` marquée `@Declaration("orders")`, et la requête jOOQ. Les chemins suivent les colonnes et les clés étrangères de la table : voir [Déclaration avec jOOQ](/fr/declare-jooq).
+Avec jOOQ, le dépôt est une classe que tu écris. Elle contient la déclaration, dans la méthode `declaration()` marquée `@Declaration`, et la requête jOOQ. Les chemins suivent les colonnes et les clés étrangères de la table : voir [Déclaration avec jOOQ](/fr/declare-jooq).
 
 ```java
 package com.example.northwind.order;
@@ -76,7 +76,7 @@ class OrderRepository {
         this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
     }
 
-    @Declaration("orders")
+    @Declaration
     QueryDeclaration<Record, Query<Record>> declaration() {
         // the paths follow the columns and foreign keys of the table orders
         return QueryDeclaration.of(Jooq.model(orders))
@@ -103,7 +103,7 @@ Le type rendu par `declaration()`, `QueryDeclaration<Record, Query<Record>>`, di
 
 ## 4. Recevoir l'URL lue dans le contrôleur
 
-Le paramètre `@Declaration("orders")` choisit la déclaration du dépôt par son nom. Avec jOOQ, toutes les tables donnent le même type `Record` : c'est le nom qui les distingue.
+Le paramètre `@Declaration("orders")` dit quelle table le contrôleur lit. Il est obligatoire dès que l'application lit deux tables.
 
 ```java
 package com.example.northwind.order;
@@ -125,7 +125,7 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    // @Declaration("orders") picks the declaration named orders, the method declaration() of the repository
+    // @Declaration("orders") says which table the controller reads
     List<OrderResponse> index(@Declaration("orders") Query<Record> query) {
         return orders.findAll(query, 20).map(OrderResponse::from);
     }

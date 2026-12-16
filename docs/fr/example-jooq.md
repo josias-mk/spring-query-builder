@@ -43,7 +43,7 @@ class OrderController {
     }
 
     @GetMapping("/orders")
-    // @Declaration("orders") picks the declaration named orders, the method declaration() of the repository
+    // @Declaration("orders") says which table the controller reads
     List<OrderResponse> index(@Declaration("orders") Query<Record> query) {
         return orders.findAll(query, 2).map(OrderResponse::from);
     }
@@ -80,7 +80,7 @@ class OrderRepository {
         this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
     }
 
-    @Declaration("orders")
+    @Declaration
     QueryDeclaration<Record, Query<Record>> declaration() {
         // the paths follow the columns and foreign keys of the table orders
         return QueryDeclaration.of(Jooq.model(orders))

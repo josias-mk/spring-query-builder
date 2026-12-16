@@ -59,7 +59,7 @@ Une relation vers une seule ligne dont la clé étrangère a plusieurs colonnes 
 
 ## Une déclaration nommée
 
-Avec jOOQ, toutes les tables donnent le même type `Record` : donne un nom à chaque déclaration, avec `@Declaration("orders")` sur la méthode, et le même nom sur le paramètre du contrôleur.
+Une déclaration n'a pas besoin de nom : elle prend le nom de sa table. Un nom sert à deux déclarations de la même table, comme avec JPA : `@Declaration("staff")` sur la méthode, et le même nom sur le paramètre du contrôleur.
 
 ```java
 package com.example.northwind.order;
@@ -83,7 +83,7 @@ class OrderRepository {
         this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
     }
 
-    @Declaration("orders")
+    @Declaration
     QueryDeclaration<Record, Query<Record>> declaration() {
         return QueryDeclaration.of(Jooq.model(orders))
                 // allows filter[status]=SHIPPED and filter[country]=France

@@ -59,7 +59,7 @@ A relation to one row whose foreign key has several columns is not recognised: t
 
 ## A named declaration
 
-With jOOQ, every table gives the same `Record` type: give each declaration a name, with `@Declaration("orders")` on the method, and the same name on the controller parameter.
+A declaration needs no name: it takes the name of its table. A name is for two declarations of the same table, as with JPA: `@Declaration("staff")` on the method, and the same name on the controller parameter.
 
 ```java
 package com.example.northwind.order;
@@ -83,7 +83,7 @@ class OrderRepository {
         this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
     }
 
-    @Declaration("orders")
+    @Declaration
     QueryDeclaration<Record, Query<Record>> declaration() {
         return QueryDeclaration.of(Jooq.model(orders))
                 // allows filter[status]=SHIPPED and filter[country]=France

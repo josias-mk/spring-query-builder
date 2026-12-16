@@ -27,7 +27,7 @@ class OrderRepository {
         this.orders = (Table<Record>) dsl.meta().getTables("orders").get(0);
     }
 
-    @Declaration("orders")
+    @Declaration
     QueryDeclaration<Record, Query<Record>> declaration() {
         return QueryDeclaration.of(Jooq.model(orders))
                 // a dot goes through a foreign key: the lines of the order (order_details), their product, its category
